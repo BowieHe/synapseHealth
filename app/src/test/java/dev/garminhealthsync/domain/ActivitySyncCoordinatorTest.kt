@@ -31,8 +31,11 @@ class ActivitySyncCoordinatorTest {
         val sink = ActivitySink { items, _ -> written.addAll(items) }
         val coordinator = ActivitySyncCoordinator(pageSource, detailSource, sink, state)
 
-        coordinator.sync(LocalDate.parse("2026-03-08"), LocalDate.parse("2026-03-10"))
+        val summary = coordinator.sync(LocalDate.parse("2026-03-08"), LocalDate.parse("2026-03-10"))
 
+        assertEquals(3, summary.fetched)
+        assertEquals(2, summary.written)
+        assertEquals(setOf("cycling"), summary.skippedTypes)
         assertEquals(listOf(1L), fetchedDetails)
         assertEquals(2, written.size)
         assertEquals(1L, written[0].first.id)

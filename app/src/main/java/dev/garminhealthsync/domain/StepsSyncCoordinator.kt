@@ -19,6 +19,8 @@ interface StepsSyncProgress {
     fun reserveVersion(): Long
 }
 
+data class StepsSyncSummary(val daysWritten: Int)
+
 class StepsSyncCoordinator(
     private val source: StepsSource,
     private val sink: StepsSink,
@@ -26,14 +28,14 @@ class StepsSyncCoordinator(
     private val now: () -> Instant = Instant::now,
     private val pace: suspend () -> Unit = {},
 ) {
-    suspend fun syncRecentYear(endInclusive: LocalDate, zone: ZoneId) {
+    suspend fun syncRecentYear(endInclusive: LocalDate, zone: ZoneId): StepsSyncSummary =
         sync(endInclusive.minusYears(1), endInclusive, zone)
-    }
 
-    suspend fun sync(start: LocalDate, endInclusive: LocalDate, zone: ZoneId, asOf: Instant? = null) {
+    suspend fun sync(start: LocalDate, endInclusive: LocalDate, zone: ZoneId, asOf: Instant? = null): StepsSyncSummary {
         require(!endInclusive.isBefore(start))
         var next = progress.readNextDay()?.coerceAtLeast(start) ?: start
         next = next.coerceAtMost(endInclusive.minusDays(2).coerceAtLeast(start))
+        var daysWritten = 0
 
         while (!next.isAfter(endInclusive)) {
             val end = next.plusDays(27).coerceAtMost(endInclusive)
@@ -43,9 +45,11 @@ class StepsSyncCoordinator(
             val mapped = records.mapNotNull { GarminHealthMapper.steps(it.date, zone, it.count, fetchedAt) }
             val version = progress.reserveVersion()
             sink.write(mapped, version)
+            daysWritten += mapped.size
             next = end.plusDays(1)
             progress.saveNextDay(next)
             if (!next.isAfter(endInclusive)) pace()
         }
+        return StepsSyncSummary(daysWritten)
     }
 }

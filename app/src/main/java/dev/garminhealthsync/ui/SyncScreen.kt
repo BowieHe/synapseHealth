@@ -1,5 +1,6 @@
 package dev.garminhealthsync.ui
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -516,9 +517,19 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                         else -> "尚未授予写入权限"
                     },
                     action = {
-                        TextButton(enabled = available && !busy, onClick = {
-                            permissionLauncher.launch(requestPermissions)
-                        }) { Text("管理", color = FlexokiColors.Cyan) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(enabled = available && !busy, onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+                                }.onFailure {
+                                    isErrorMessage = true
+                                    message = "无法打开 Health Connect 设置。"
+                                }
+                            }) { Text("查看数据", color = FlexokiColors.Blue) }
+                            TextButton(enabled = available && !busy, onClick = {
+                                permissionLauncher.launch(requestPermissions)
+                            }) { Text("授权", color = FlexokiColors.Cyan) }
+                        }
                     },
                 )
             }

@@ -55,8 +55,8 @@ class StepsSyncRunner(context: Context) {
                 stepsState,
                 pace = { delay(350L) },
             )
-            stepsCoordinator.sync(start, end, zone)
-            activityState.appendEvent("步数已更新", "$start 至 $end · $timeText")
+            val stepsSummary = stepsCoordinator.sync(start, end, zone)
+            activityState.appendEvent("步数已更新", "写入 ${stepsSummary.daysWritten} 天 ($start 至 $end) · $timeText")
 
             onProgress(SyncProgressUpdate("正在同步运动记录…", 0.7f))
             val activityWriter = ActivityWriter(activityGateway)
@@ -67,8 +67,16 @@ class StepsSyncRunner(context: Context) {
                 activityState,
                 pace = { delay(350L) },
             )
-            activityCoordinator.sync(start, end)
-            activityState.appendEvent("运动记录已更新", "$start 至 $end · $timeText")
+            val activitySummary = activityCoordinator.sync(start, end)
+            val skippedNote = if (activitySummary.skippedTypes.isEmpty()) {
+                ""
+            } else {
+                " · 跳过: ${activitySummary.skippedTypes.joinToString()}"
+            }
+            activityState.appendEvent(
+                "运动记录已更新",
+                "读取 ${activitySummary.fetched} 条，写入 ${activitySummary.written} 条$skippedNote · $timeText",
+            )
 
             stepsState.markSuccess()
             onProgress(SyncProgressUpdate("同步完成", 1.0f))

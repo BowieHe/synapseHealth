@@ -29,7 +29,7 @@ class StepsSyncCoordinator(
         next = next.coerceAtMost(endInclusive.minusDays(2).coerceAtLeast(start))
 
         while (!next.isAfter(endInclusive)) {
-            val end = next.plusDays(29).coerceAtMost(endInclusive)
+            val end = next.plusDays(27).coerceAtMost(endInclusive)
             val records = source.fetch(next, end)
             require(records.all { !it.date.isBefore(next) && !it.date.isAfter(end) })
             val mapped = records.mapNotNull { GarminHealthMapper.steps(it.date, zone, it.count) }

@@ -24,11 +24,11 @@ class StepsSyncCoordinatorTest {
         val last = LocalDate.parse("2026-02-05")
 
         assertTrue(runCatching { coordinator.sync(first, last, ZoneId.of("UTC")) }.isFailure)
-        assertEquals(LocalDate.parse("2026-01-31"), state.nextDay)
+        assertEquals(LocalDate.parse("2026-01-29"), state.nextDay)
         fail = false
         coordinator.sync(first, last, ZoneId.of("UTC"))
 
-        assertEquals(LocalDate.parse("2026-01-31"), ranges.last().first)
+        assertEquals(LocalDate.parse("2026-01-29"), ranges.last().first)
         assertEquals(LocalDate.parse("2026-02-06"), state.nextDay)
         assertEquals(listOf(1L, 2L, 3L), state.versions)
     }

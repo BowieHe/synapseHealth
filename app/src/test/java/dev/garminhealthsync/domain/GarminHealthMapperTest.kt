@@ -32,4 +32,22 @@ class GarminHealthMapperTest {
         assertNull(GarminHealthMapper.steps(day, zone, 0))
         assertNull(GarminHealthMapper.steps(day, zone, 1_000_001))
     }
+
+    @Test
+    fun `current day ends at sync time instead of future midnight`() {
+        val day = LocalDate.parse("2026-03-08")
+        val now = Instant.parse("2026-03-08T15:00:00Z")
+        val result = GarminHealthMapper.steps(day, ZoneId.of("UTC"), 1234, now)!!
+
+        assertEquals(Instant.parse("2026-03-08T00:00:00Z"), result.startTime)
+        assertEquals(now, result.endTime)
+    }
+
+    @Test
+    fun `future day is not mapped`() {
+        val day = LocalDate.parse("2026-03-09")
+        val now = Instant.parse("2026-03-08T15:00:00Z")
+
+        assertNull(GarminHealthMapper.steps(day, ZoneId.of("UTC"), 1234, now))
+    }
 }

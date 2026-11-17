@@ -12,13 +12,17 @@ data class DailySteps(
 )
 
 object GarminHealthMapper {
-    fun steps(date: LocalDate, zone: ZoneId, count: Long?): DailySteps? {
+    fun steps(date: LocalDate, zone: ZoneId, count: Long?, asOf: Instant? = null): DailySteps? {
         if (count == null || count !in 1..1_000_000) return null
+        val start = date.atStartOfDay(zone).toInstant()
+        val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant()
+        val end = asOf?.let { minOf(it, dayEnd) } ?: dayEnd
+        if (!end.isAfter(start)) return null
         return DailySteps(
             clientRecordId = "garmin-steps-$date",
             count = count,
-            startTime = date.atStartOfDay(zone).toInstant(),
-            endTime = date.plusDays(1).atStartOfDay(zone).toInstant(),
+            startTime = start,
+            endTime = end,
         )
     }
 }

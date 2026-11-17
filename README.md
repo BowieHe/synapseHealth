@@ -20,9 +20,9 @@ Debug APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。发行版使用�
 
 ## 设备设置
 
-1. 在 [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken) 创建 Personal API Key，直接在手机 App 中输入并保存。不要将 key 提交到 Git、放入构建配置或通过聊天发送。
+1. 在 [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken) 创建 Personal API Key。不要将 key 提交到 Git、放入构建配置或通过聊天发送。
 2. 在 App 中授权 Health Connect 的步数写入权限。需要 Android 支持 Health Connect；旧版 Android 可能需要安装 Health Connect。
-3. 点击“立即同步”，可选择开启每日后台同步。后台执行时间由 Android 决定，不保证每天固定时刻运行。
+3. 点击“立即同步”；首次使用时在弹窗中输入并保存 key。可选择开启每日后台同步，后台执行时间由 Android 决定，不保证每天固定时刻运行。
 4. 在 Samsung Health 的 Health Connect 设置中授权读取相应数据。是否显示取决于 Samsung Health 的支持、设置和权限。
 
 当前首次同步默认从手机本地日期的一年前开始，以最多 28 天为一段回填至当天；失败后会从已成功写入的位置继续。旧版断点早于一年前时，从新起点开始，但不会删除以前已写入的记录。完成后刷新最近三天，包含当天截至同步时刻的步数。历史数据按同步时手机的时区解释；跨时区历史可能不准确。

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +51,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal enum class SyncAction { EnterKey, Unavailable, PermissionRequired, Sync }
+
+internal fun syncAction(hasKey: Boolean, available: Boolean, permissionGranted: Boolean): SyncAction = when {
+    !hasKey -> SyncAction.EnterKey
+    !available -> SyncAction.Unavailable
+    !permissionGranted -> SyncAction.PermissionRequired
+    else -> SyncAction.Sync
+}
+
 @Composable
 fun SyncScreen(privacyOnly: Boolean = false) {
     if (privacyOnly) {
@@ -67,6 +78,10 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     val settings = remember { context.getSharedPreferences("settings", 0) }
     var keyInput by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(false) }
+    var keyLoaded by remember { mutableStateOf(false) }
+    var showKeyDialog by remember { mutableStateOf(false) }
+    var syncAfterKey by remember { mutableStateOf(false) }
+    var keyError by remember { mutableStateOf<String?>(null) }
     var permissionGranted by remember { mutableStateOf(false) }
     var available by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -87,6 +102,8 @@ fun SyncScreen(privacyOnly: Boolean = false) {
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             message = "无法读取已保存的密钥，请重新输入。"
+        } finally {
+            keyLoaded = true
         }
     }
 
@@ -113,49 +130,16 @@ fun SyncScreen(privacyOnly: Boolean = false) {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text("Garmin Health Sync", style = MaterialTheme.typography.headlineSmall)
-        Text(if (hasKey) "Garmin：密钥已保存" else "Garmin：尚未设置密钥")
-        OutlinedTextField(
-            value = keyInput,
-            onValueChange = { keyInput = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Garmin Personal API Key") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        )
-        OutlinedButton(enabled = keyInput.isNotBlank() && !busy, onClick = {
-            val key = keyInput.trim()
-            scope.launch {
-                busy = true
-                try {
-                    withContext(Dispatchers.IO) { keyStore.save(key) }
-                    keyInput = ""
-                    hasKey = true
-                    message = "密钥已保存。"
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    message = "无法保存密钥，请重试。"
-                } finally {
-                    busy = false
-                }
+    fun beginSync() {
+        when (syncAction(hasKey, available, permissionGranted)) {
+            SyncAction.EnterKey -> {
+                syncAfterKey = true
+                keyError = null
+                showKeyDialog = true
             }
-        }) { Text("保存密钥") }
-        HorizontalDivider()
-        Text(when {
-            !available -> "Health Connect：不可用"
-            permissionGranted -> "Health Connect：已授权步数写入"
-            else -> "Health Connect：尚未授权"
-        })
-        OutlinedButton(enabled = available && !busy, onClick = {
-            permissionLauncher.launch(setOf(permission))
-        }) { Text("管理健康数据授权") }
-        Button(enabled = hasKey && available && permissionGranted && !busy, onClick = {
-            scope.launch {
+            SyncAction.Unavailable -> message = "Health Connect 不可用。"
+            SyncAction.PermissionRequired -> message = "请先授予步数写入权限。"
+            SyncAction.Sync -> scope.launch {
                 busy = true
                 message = "正在同步步数…"
                 try {
@@ -169,7 +153,84 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                     busy = false
                 }
             }
-        }) { Text("立即同步") }
+        }
+    }
+
+    if (showKeyDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!busy) {
+                    showKeyDialog = false
+                    keyInput = ""
+                }
+            },
+            title = { Text("Garmin Personal API Key") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = keyInput,
+                        onValueChange = { keyInput = it; keyError = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("API Key") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                    keyError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = keyInput.isNotBlank() && !busy, onClick = {
+                    val key = keyInput.trim()
+                    scope.launch {
+                        var saved = false
+                        busy = true
+                        try {
+                            withContext(Dispatchers.IO) { keyStore.save(key) }
+                            keyInput = ""
+                            hasKey = true
+                            showKeyDialog = false
+                            message = "密钥已保存。"
+                            saved = true
+                        } catch (error: Exception) {
+                            if (error is CancellationException) throw error
+                            keyError = "无法保存密钥，请重试。"
+                        } finally {
+                            busy = false
+                        }
+                        if (saved && syncAfterKey) beginSync()
+                    }
+                }) { Text(if (syncAfterKey) "保存并同步" else "保存") }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { showKeyDialog = false; keyInput = "" }) { Text("取消") }
+            },
+        )
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("Garmin Health Sync", style = MaterialTheme.typography.headlineSmall)
+        Text(if (hasKey) "Garmin：密钥已保存" else "Garmin：尚未设置密钥")
+        if (hasKey) {
+            TextButton(enabled = !busy, onClick = {
+                syncAfterKey = false
+                keyError = null
+                showKeyDialog = true
+            }) { Text("更换密钥") }
+        }
+        HorizontalDivider()
+        Text(when {
+            !available -> "Health Connect：不可用"
+            permissionGranted -> "Health Connect：已授权步数写入"
+            else -> "Health Connect：尚未授权"
+        })
+        OutlinedButton(enabled = available && !busy, onClick = {
+            permissionLauncher.launch(setOf(permission))
+        }) { Text("管理健康数据授权") }
+        Button(enabled = keyLoaded && !busy, onClick = { beginSync() }) { Text("立即同步") }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("每日自动同步")
             Switch(checked = dailyEnabled, enabled = !busy, onCheckedChange = { enabled ->

@@ -11,7 +11,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                SyncScreen()
+                SyncScreen(
+                    privacyOnly = intent.action == "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" ||
+                        intent.action == "android.intent.action.VIEW_PERMISSION_USAGE",
+                )
             }
         }
     }

@@ -1,0 +1,42 @@
+package dev.garminhealthsync.domain
+
+import dev.garminhealthsync.data.garmin.GarminDailySteps
+import java.time.LocalDate
+import java.time.ZoneId
+
+fun interface StepsSource {
+    suspend fun fetch(start: LocalDate, endInclusive: LocalDate): List<GarminDailySteps>
+}
+
+fun interface StepsSink {
+    suspend fun write(steps: List<DailySteps>, version: Long)
+}
+
+interface StepsSyncProgress {
+    fun readNextDay(): LocalDate?
+    fun saveNextDay(day: LocalDate)
+    fun reserveVersion(): Long
+}
+
+class StepsSyncCoordinator(
+    private val source: StepsSource,
+    private val sink: StepsSink,
+    private val progress: StepsSyncProgress,
+) {
+    suspend fun sync(start: LocalDate, endInclusive: LocalDate, zone: ZoneId) {
+        require(!endInclusive.isBefore(start))
+        var next = progress.readNextDay()?.coerceAtLeast(start) ?: start
+        next = next.coerceAtMost(endInclusive.minusDays(2).coerceAtLeast(start))
+
+        while (!next.isAfter(endInclusive)) {
+            val end = next.plusDays(29).coerceAtMost(endInclusive)
+            val records = source.fetch(next, end)
+            require(records.all { !it.date.isBefore(next) && !it.date.isAfter(end) })
+            val mapped = records.mapNotNull { GarminHealthMapper.steps(it.date, zone, it.count) }
+            val version = progress.reserveVersion()
+            sink.write(mapped, version)
+            next = end.plusDays(1)
+            progress.saveNextDay(next)
+        }
+    }
+}

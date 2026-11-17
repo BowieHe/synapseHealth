@@ -24,6 +24,7 @@ class StepsSyncCoordinator(
     private val sink: StepsSink,
     private val progress: StepsSyncProgress,
     private val now: () -> Instant = Instant::now,
+    private val pace: suspend () -> Unit = {},
 ) {
     suspend fun syncRecentYear(endInclusive: LocalDate, zone: ZoneId) {
         sync(endInclusive.minusYears(1), endInclusive, zone)
@@ -44,6 +45,7 @@ class StepsSyncCoordinator(
             sink.write(mapped, version)
             next = end.plusDays(1)
             progress.saveNextDay(next)
+            if (!next.isAfter(endInclusive)) pace()
         }
     }
 }

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Garmin Health Sync 界面原型</title>
+  <style>
+    /* Flexoki palette by Steph Ango: https://stephango.com/flexoki */
+    :root { --paper:#fffcf0; --bg:#f2f0e5; --line:#e6e4d9; --ink:#100f0f; --muted:#6f6e69; --faint:#878580; --cyan:#24837b; --green:#66800b; --blue:#205ea6; --red:#af3029; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:var(--bg); font-family:"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; font-size:14px; }
+    button,input { font:inherit; }
+    button { cursor:pointer; }
+    .app { max-width:480px; min-height:100vh; margin:auto; background:var(--paper); padding:28px 24px 120px; }
+    .top { display:flex; align-items:center; justify-content:space-between; margin-bottom:28px; }
+    .brand { display:flex; align-items:center; gap:10px; font-size:15px; font-weight:700; }
+    .mark { width:32px; height:32px; border-radius:8px; background:var(--cyan); color:white; display:grid; place-items:center; font-size:18px; }
+    .icon-button { border:0; background:transparent; color:var(--ink); font-size:20px; padding:6px; }
+    h1 { font-size:28px; line-height:1.25; margin:0 0 8px; font-weight:700; }
+    h2 { font-size:17px; margin:0; }
+    p { margin:0; }
+    .muted { color:var(--muted); line-height:1.5; }
+    .status { display:flex; align-items:center; gap:8px; color:var(--cyan); font-weight:600; }
+    .dot { width:8px; height:8px; border-radius:50%; background:currentColor; flex:none; }
+    .main-status { padding:24px 0; border-bottom:1px solid var(--line); }
+    .main-status .status { margin-bottom:18px; }
+    .main-status p { margin-top:8px; }
+    .primary { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:52px; border:0; border-radius:8px; color:white; background:var(--cyan); font-weight:700; }
+    .primary:disabled { opacity:.55; }
+    .secondary { border:1px solid #cecdc3; background:transparent; border-radius:8px; padding:10px 14px; color:var(--ink); }
+    .wide { margin:24px 0 4px; }
+    .section { margin-top:28px; }
+    .section-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+    .section-head button,.text-button { color:var(--cyan); border:0; background:none; padding:4px 0; font-weight:600; }
+    .row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:15px 0; border-bottom:1px solid var(--line); }
+    .row-main { display:flex; align-items:center; gap:12px; min-width:0; }
+    .glyph { width:38px; height:38px; border-radius:8px; display:grid; place-items:center; color:var(--cyan); background:#e1ece6; font-size:18px; flex:none; }
+    .glyph.blue { color:var(--blue); background:#e1eaf2; }
+    .glyph.green { color:var(--green); background:#edf0df; }
+    .row-title { font-weight:650; }
+    .row-sub { margin-top:3px; font-size:12px; color:var(--muted); }
+    .value { color:var(--muted); text-align:right; font-size:13px; }
+    .switch { appearance:none; width:42px; height:25px; background:#cecdc3; border-radius:20px; position:relative; flex:none; cursor:pointer; }
+    .switch:checked { background:var(--cyan); }
+    .switch:after { content:""; position:absolute; width:19px; height:19px; border-radius:50%; background:white; top:3px; left:3px; transition:transform .15s; }
+    .switch:checked:after { transform:translateX(17px); }
+    .progress { height:6px; background:var(--line); border-radius:5px; overflow:hidden; margin:18px 0 8px; }
+    .progress span { display:block; height:100%; width:64%; background:var(--cyan); }
+    .inline { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .intro { padding:8px 0 24px; }
+    .list-view .intro { border-bottom:1px solid var(--line); }
+    .list-view .primary { margin-top:28px; }
+    .list-view .row { padding:20px 0; }
+    .timeline-view .main-status { background:#e1ece6; border:0; border-radius:8px; padding:22px; }
+    .timeline-view .section { margin-top:24px; }
+    .timeline { border-left:2px solid var(--line); margin-left:5px; padding-left:20px; }
+    .event { position:relative; padding:0 0 22px; }
+    .event:before { content:""; position:absolute; left:-26px; top:4px; width:10px; height:10px; border-radius:50%; background:var(--cyan); }
+    .event:last-child { padding-bottom:0; }
+    .event strong { display:block; margin-bottom:5px; }
+    .controls { position:fixed; z-index:5; bottom:14px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:10px; padding:7px; color:#fffcf0; background:#282726; border-radius:8px; box-shadow:0 4px 18px #100f0f30; white-space:nowrap; }
+    .controls button { min-width:34px; min-height:34px; border:0; border-radius:5px; background:#403e3c; color:white; font-size:18px; }
+    .controls span { font-size:12px; min-width:116px; text-align:center; }
+    dialog { width:min(400px, calc(100vw - 32px)); padding:24px; border:0; border-radius:8px; background:var(--paper); color:var(--ink); box-shadow:0 20px 60px #100f0f33; }
+    dialog::backdrop { background:#100f0f77; }
+    dialog h2 { margin-bottom:10px; }
+    dialog p { margin-bottom:16px; }
+    dialog input:not(.switch) { width:100%; border:1px solid #b7b5ac; border-radius:6px; padding:12px; background:transparent; color:var(--ink); margin-bottom:14px; }
+    .dialog-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:12px; }
+    .dialog-actions button { min-height:42px; padding:0 16px; }
+    .dialog-actions .primary { width:auto; }
+    .warning { color:var(--red); }
+    @media (max-width:480px) { body { background:var(--paper); } .app { padding:24px 20px 120px; } }
+  </style>
+</head>
+<body>
+  <main id="app" class="app"></main>
+  <div class="controls" aria-label="原型方案选择">
+    <button id="previous" aria-label="上一个方案">‹</button>
+    <span id="variant-label"></span>
+    <button id="next" aria-label="下一个方案">›</button>
+  </div>
+  <dialog id="key-dialog">
+    <h2>输入 Garmin API Key</h2><p class="muted">密钥保存在设备上。</p>
+    <input id="key" type="password" placeholder="Personal API Key" autocomplete="off">
+    <div class="dialog-actions"><button class="secondary" data-close>取消</button><button class="primary" id="save-key">保存并同步</button></div>
+  </dialog>
+  <dialog id="range-dialog">
+    <h2>同步时间范围</h2><p class="muted">选择需要同步的数据日期。</p>
+    <label>开始日期<input id="start-date" type="date" value="2025-11-17"></label>
+    <label>结束日期<input id="end-date" type="date" value="2026-11-17"></label>
+    <div class="dialog-actions"><button class="secondary" data-close>取消</button><button class="primary" id="save-range">完成</button></div>
+  </dialog>
+  <script>
+    const app = document.querySelector('#app');
+    const variants = ['A', 'B', 'C'];
+    const labels = { A:'A · 同步概览', B:'B · 清单操作', C:'C · 同步动态' };
+    let variant = new URLSearchParams(location.search).get('variant');
+    if (!variants.includes(variant)) variant = 'A';
+    const state = { key:false, syncing:false, automatic:true, start:'2025-11-17', end:'2026-11-17', rateLimited:false };
+    const headerMarkup = '<header class="top"><div class="brand"><span class="mark">↗</span> Garmin Health Sync</div><button class="icon-button" data-key aria-label="设置 Garmin 密钥" title="设置 Garmin 密钥">⚙</button></header>';
+    const range = () => `${state.start} 至 ${state.end}`;
+    const syncButton = () => `<button class="primary" data-sync ${state.syncing ? 'disabled' : ''}>${state.syncing ? '同步中…' : '↻　立即同步'}</button>`;
+    const status = () => state.rateLimited ? '<span class="warning">请求频繁，稍后重试</span>' : state.syncing ? '正在同步' : '准备就绪';
+    const settings = () => `<div class="row"><div class="row-main"><span class="glyph blue">◷</span><div><div class="row-title">同步时间范围</div><div class="row-sub">${range()}</div></div></div><button class="text-button" data-range>修改</button></div><div class="row"><div class="row-main"><span class="glyph green">↻</span><div><div class="row-title">每日自动同步</div><div class="row-sub">后台自动更新</div></div></div><input class="switch" type="checkbox" aria-label="每日自动同步" data-auto ${state.automatic ? 'checked' : ''}></div>`;
+    const sources = () => `<div class="row"><div class="row-main"><span class="glyph">↗</span><div><div class="row-title">Garmin Connect</div><div class="row-sub">${state.key ? '密钥已保存' : '尚未设置密钥'}</div></div></div><button class="text-button" data-key>${state.key ? '更换' : '设置'}</button></div><div class="row"><div class="row-main"><span class="glyph blue">✚</span><div><div class="row-title">Health Connect</div><div class="row-sub">步数、运动及健康数据</div></div></div><button class="text-button" data-permission>管理</button></div>`;
+    const statusBlock = () => `<div class="main-status"><div class="status"><span class="dot"></span>${status()}</div><h1>${state.syncing ? '正在同步数据' : '健康数据，保持同步'}</h1><p class="muted">${state.syncing ? '正在处理 Garmin 数据' : '上次同步：今天 09:30'}</p>${state.syncing ? '<div class="progress"><span></span></div><div class="inline muted"><span>正在同步运动记录</span><span>64%</span></div>' : ''}</div>`;
+    const templates = {
+      A: () => `${headerMarkup}${statusBlock()}<div class="wide">${syncButton()}</div><section class="section"><div class="section-head"><h2>数据连接</h2></div>${sources()}</section><section class="section"><div class="section-head"><h2>同步设置</h2></div>${settings()}</section>`,
+      B: () => `${headerMarkup}<div class="intro"><h1>同步</h1><p class="muted">Garmin Connect → Health Connect</p></div><section class="section"><div class="section-head"><h2>连接与权限</h2><span class="status"><span class="dot"></span>${status()}</span></div>${sources()}</section><section class="section"><div class="section-head"><h2>同步选项</h2></div>${settings()}</section>${syncButton()}<p class="muted" style="text-align:center;margin-top:12px">上次同步：今天 09:30</p>`,
+      C: () => `${headerMarkup}<div class="intro"><h1>今日同步</h1><p class="muted">Garmin Connect → Health Connect</p></div>${statusBlock()}<div class="wide">${syncButton()}</div><section class="section"><div class="section-head"><h2>同步动态</h2><button data-limit>模拟限流</button></div><div class="timeline"><div class="event"><strong>${state.rateLimited ? '等待重试' : '步数已更新'}</strong><span class="muted">${state.rateLimited ? '请求频繁，已保留同步进度' : '今天 09:30'}</span></div><div class="event"><strong>运动记录已更新</strong><span class="muted">今天 09:29</span></div></div></section><section class="section"><div class="section-head"><h2>同步设置</h2></div>${settings()}${sources()}</section>`
+    };
+    function render() {
+      app.className = 'app ' + ({A:'overview', B:'list-view', C:'timeline-view'}[variant]);
+      app.innerHTML = templates[variant]();
+      document.querySelector('#variant-label').textContent = '原型 · ' + labels[variant];
+    }
+    function change(delta) {
+      variant = variants[(variants.indexOf(variant) + delta + variants.length) % variants.length];
+      const url = new URL(location.href); url.searchParams.set('variant', variant); history.replaceState(null, '', url); render();
+    }
+    function startSync() {
+      if (!state.key) { document.querySelector('#key-dialog').showModal(); return; }
+      state.rateLimited = false; state.syncing = true; render();
+      setTimeout(() => { state.syncing = false; render(); }, 1800);
+    }
+    document.addEventListener('click', event => {
+      if (event.target.closest('[data-key]')) document.querySelector('#key-dialog').showModal();
+      if (event.target.closest('[data-sync]')) startSync();
+      if (event.target.closest('[data-range]')) document.querySelector('#range-dialog').showModal();
+      if (event.target.closest('[data-permission]')) alert('原型演示：此处打开 Health Connect 授权。');
+      if (event.target.closest('[data-limit]')) { state.rateLimited = !state.rateLimited; render(); }
+      if (event.target.closest('[data-close]')) event.target.closest('dialog').close();
+    });
+    document.addEventListener('change', event => { if (event.target.matches('[data-auto]')) state.automatic = event.target.checked; });
+    document.querySelector('#save-key').onclick = () => { if (!document.querySelector('#key').value.trim()) return; state.key = true; document.querySelector('#key').value = ''; document.querySelector('#key-dialog').close(); startSync(); };
+    document.querySelector('#save-range').onclick = () => { const start = document.querySelector('#start-date').value; const end = document.querySelector('#end-date').value; if (!start || !end || start > end) return; state.start = start; state.end = end; document.querySelector('#range-dialog').close(); render(); };
+    document.querySelector('#previous').onclick = () => change(-1);
+    document.querySelector('#next').onclick = () => change(1);
+    document.addEventListener('keydown', event => { if (event.target.matches('input, textarea, [contenteditable]') || document.querySelector('dialog[open]')) return; if (event.key === 'ArrowLeft') change(-1); if (event.key === 'ArrowRight') change(1); });
+    render();
+  </script>
+</body>
+</html>

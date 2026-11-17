@@ -51,4 +51,35 @@ class PersonalApiServiceTest {
         assertFalse(error.toString().contains("fake-key"))
         assertFalse(error.toString().contains("secret server detail"))
     }
+
+    @Test
+    fun `rate limited requests wait for retry after then retry`() {
+        val waits = mutableListOf<Long>()
+        val retryingService = PersonalApiService(
+            server.url("/").toString().trimEnd('/'),
+            waitMillis = { waits.add(it) },
+        )
+        server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "2"))
+        server.enqueue(MockResponse().setBody("fake-token"))
+
+        assertEquals("fake-token", retryingService.obtainAccessToken("fake-key"))
+        assertEquals(listOf(2_000L), waits)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `reads activity summary with utc start and metrics`() {
+        server.enqueue(MockResponse().setBody("""[{"activityId":42,"activityName":"Workout","activityType":{"typeKey":"running"},"startTimeLocal":"2026-03-08 10:00:00","startTimeGMT":"2026-03-08 02:00:00","duration":1800.0,"elapsedDuration":1900.0,"distance":5000.0,"calories":320.0,"averageHR":145.0,"maxHR":170.0}]"""))
+
+        val activities = service.activityPage("fake-token", LocalDate.parse("2026-03-08"), LocalDate.parse("2026-03-09"), 0)
+
+        assertEquals(1, activities.size)
+        assertEquals(42L, activities[0].id)
+        assertEquals("running", activities[0].typeKey)
+        assertEquals("2026-03-08T02:00:00Z", activities[0].start.toString())
+        assertEquals(1900.0, activities[0].elapsedSeconds!!, 0.001)
+        assertEquals(320.0, activities[0].calories!!, 0.001)
+        assertEquals(145.0, activities[0].averageHeartRate!!, 0.001)
+        assertEquals("/activitylist-service/activities/search/activities?start=0&limit=99&startDate=2026-03-08&endDate=2026-03-09&sortOrder=asc&sortBy=startLocal", server.takeRequest().path)
+    }
 }

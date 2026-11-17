@@ -13,12 +13,15 @@ import dev.garminhealthsync.domain.StepsSyncRunner
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+internal fun isRetryableGarminStatus(statusCode: Int): Boolean =
+    statusCode == 408 || statusCode == 429 || statusCode in 500..599
+
 class StepsSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = try {
         StepsSyncRunner(applicationContext).sync()
         Result.success()
     } catch (error: PersonalApiException) {
-        if (error.statusCode == 429 || error.statusCode >= 500) Result.retry() else Result.failure()
+        if (isRetryableGarminStatus(error.statusCode)) Result.retry() else Result.failure()
     } catch (error: IOException) {
         Result.retry()
     } catch (error: IllegalStateException) {

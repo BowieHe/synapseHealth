@@ -1,6 +1,7 @@
 package dev.garminhealthsync.domain
 
 import dev.garminhealthsync.data.garmin.GarminDailySteps
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
@@ -60,6 +61,23 @@ class StepsSyncCoordinatorTest {
         coordinator.sync(start, LocalDate.parse("2026-01-11"), ZoneId.of("UTC"))
 
         assertEquals(LocalDate.parse("2026-01-09") to LocalDate.parse("2026-01-11"), ranges.last())
+    }
+
+    @Test
+    fun `current day interval uses the time after the data is fetched`() = runBlocking {
+        val day = LocalDate.parse("2026-03-08")
+        var now = Instant.parse("2026-03-08T10:00:00Z")
+        var written: DailySteps? = null
+        val source = StepsSource { _, _ ->
+            now = Instant.parse("2026-03-08T11:00:00Z")
+            listOf(GarminDailySteps(day, 1234))
+        }
+        val sink = StepsSink { records, _ -> written = records.single() }
+        val coordinator = StepsSyncCoordinator(source, sink, FakeProgress(), now = { now })
+
+        coordinator.sync(day, day, ZoneId.of("UTC"))
+
+        assertEquals(Instant.parse("2026-03-08T11:00:00Z"), written!!.endTime)
     }
 
     private class FakeProgress : StepsSyncProgress {

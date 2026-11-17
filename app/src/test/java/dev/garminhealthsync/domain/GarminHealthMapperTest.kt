@@ -29,5 +29,7 @@ class GarminHealthMapperTest {
 
         assertNull(GarminHealthMapper.steps(day, zone, null))
         assertNull(GarminHealthMapper.steps(day, zone, -1))
+        assertNull(GarminHealthMapper.steps(day, zone, 0))
+        assertNull(GarminHealthMapper.steps(day, zone, 1_000_001))
     }
 }

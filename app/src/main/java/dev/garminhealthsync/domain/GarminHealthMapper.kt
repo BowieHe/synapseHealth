@@ -13,7 +13,7 @@ data class DailySteps(
 
 object GarminHealthMapper {
     fun steps(date: LocalDate, zone: ZoneId, count: Long?): DailySteps? {
-        if (count == null || count < 0) return null
+        if (count == null || count !in 1..1_000_000) return null
         return DailySteps(
             clientRecordId = "garmin-steps-$date",
             count = count,

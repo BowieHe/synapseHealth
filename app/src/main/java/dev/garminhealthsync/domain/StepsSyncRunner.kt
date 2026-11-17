@@ -35,7 +35,7 @@ class StepsSyncRunner(context: Context) {
                 state,
             )
             val zone = ZoneId.systemDefault()
-            coordinator.sync(LocalDate.of(2010, 1, 1), LocalDate.now(zone), zone)
+            coordinator.syncRecentYear(LocalDate.now(zone), zone)
             state.markSuccess()
         }
     }

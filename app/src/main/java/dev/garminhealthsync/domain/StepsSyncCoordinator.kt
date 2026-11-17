@@ -25,6 +25,10 @@ class StepsSyncCoordinator(
     private val progress: StepsSyncProgress,
     private val now: () -> Instant = Instant::now,
 ) {
+    suspend fun syncRecentYear(endInclusive: LocalDate, zone: ZoneId) {
+        sync(endInclusive.minusYears(1), endInclusive, zone)
+    }
+
     suspend fun sync(start: LocalDate, endInclusive: LocalDate, zone: ZoneId, asOf: Instant? = null) {
         require(!endInclusive.isBefore(start))
         var next = progress.readNextDay()?.coerceAtLeast(start) ?: start

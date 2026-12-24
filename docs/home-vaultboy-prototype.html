@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SynapseHealth · Braun 工业仪表与 2.5D Vault Boy 原型</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            desk: '#E5E1D8',
+            paper: '#F4F1EA',
+            stone: '#EAE6DC',
+            stoneDeep: '#E2DDD1',
+            ink: '#1A1A18',
+            inkSoft: '#45443F',
+            graphite: '#6E6C64',
+            hairline: '#C8C4B8',
+            signal: '#D94E28',
+            amberHold: '#EFE2C8'
+          },
+          fontFamily: {
+            sans: ['"Noto Sans SC"', '"Space Grotesk"', 'system-ui', 'sans-serif'],
+            display: ['"Space Grotesk"', '"Noto Sans SC"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: #E5E1D8;
+      color: #1A1A18;
+      font-family: "Noto Sans SC", "Space Grotesk", system-ui, sans-serif;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 物理极简呼吸与眨眼 */
+    @keyframes idleBreathe {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-2px); }
+    }
+    .vb-breathe {
+      animation: idleBreathe 3.2s ease-in-out infinite;
+    }
+
+    /* 同步雷达机械弧线 */
+    @keyframes radarArc {
+      0% { transform: scale(0.7); opacity: 0.95; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+    .radar-arc-1 {
+      transform-origin: 73px 168px;
+      animation: radarArc 1.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    }
+    .radar-arc-2 {
+      transform-origin: 73px 168px;
+      animation: radarArc 1.1s cubic-bezier(0.16, 1, 0.3, 1) 0.36s infinite;
+    }
+
+    /* 庆祝复古线条星芒 */
+    @keyframes burstPop {
+      0% { transform: scale(0.5); opacity: 0; }
+      35% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1.22); opacity: 0; }
+    }
+    .vb-burst {
+      transform-origin: 185px 112px;
+      animation: burstPop 0.85s ease-out forwards;
+    }
+
+    /* 阻抗测算细线扫描动画 */
+    @keyframes impedanceSweep {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(220%); }
+    }
+    .impedance-bar {
+      animation: impedanceSweep 1.15s linear infinite;
+    }
+
+    /* 顶部管线激活脉冲 */
+    @keyframes pipePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.28; }
+    }
+    .pipe-pulse {
+      animation: pipePulse 0.7s ease-in-out infinite;
+    }
+
+    /* 后台休眠微动 Z */
+    @keyframes sleepFloat {
+      0%, 100% { transform: translate(0, 0); opacity: 0.7; }
+      50% { transform: translate(2px, -4px); opacity: 1; }
+    }
+    .sleep-z {
+      animation: sleepFloat 2.4s ease-in-out infinite;
+    }
+
+    /* 内联瑞士网格抽屉展开 */
+    .drawer-grid {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .drawer-grid.open {
+      grid-template-rows: 1fr;
+    }
+    .drawer-inner {
+      overflow: hidden;
+    }
+
+    /* 按钮干脆微按压 */
+    .ctrl-btn {
+      transition: background-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+    }
+    .ctrl-btn:active {
+      transform: translateY(1px);
+    }
+  </style>
+</head>
+<body class="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-5 lg:gap-8 py-5 px-3 sm:py-8 sm:px-6 select-none">
+
+  <!-- =========================================================
+       外部工业风交互模拟器控制栏（测试 5 种真实使用场景）
+  ========================================================== -->
+  <aside class="w-full max-w-[390px] lg:w-[270px] bg-paper border-[1.5px] border-ink shrink-0">
+    <!-- 顶部丝印标题栏 -->
+    <div class="px-3.5 py-2.5 border-b border-hairline flex items-center justify-between bg-stone">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 bg-signal inline-block"></span>
+        <span class="font-mono text-[11px] font-bold tracking-wider text-ink">SIMULATOR // UX</span>
+      </div>
+      <span class="font-mono text-[10px] text-graphite">v2.0 BRAUN</span>
+    </div>
+
+    <div class="p-3 space-y-2">
+      <p class="text-[11px] text-graphite leading-relaxed pb-1 border-b border-hairline">
+        点击下方测试真实蓝牙称重与同步状态；也可直接在右侧手机中<strong class="text-ink font-semibold">下拉人偶</strong>或<strong class="text-ink font-semibold">点击 Garmin 手表</strong>。
+      </p>
+
+      <button onclick="simulateBarefootWeigh()"
+        class="ctrl-btn w-full text-left px-3 py-2.5 bg-stone hover:bg-stoneDeep border border-ink/80 flex items-center justify-between">
+        <div>
+          <div class="text-[12px] font-semibold text-ink">1. 模拟裸脚上秤 (含体脂)</div>
+          <div class="font-mono text-[10px] text-graphite mt-0.5">体重锁定 → 阻抗测算 → 5s 撤回</div>
+        </div>
+        <span class="font-mono text-[11px] font-bold text-signal">RUN</span>
+      </button>
+
+      <button onclick="simulateSocksWeigh()"
+        class="ctrl-btn w-full text-left px-3 py-2.5 bg-stone hover:bg-stoneDeep border border-hairline hover:border-ink flex items-center justify-between">
+        <div>
+          <div class="text-[12px] font-semibold text-ink">2. 模拟穿袜上秤 (仅体重)</div>
+          <div class="font-mono text-[10px] text-graphite mt-0.5">阻抗超时静默降级 · 无报错弹窗</div>
+        </div>
+        <span class="font-mono text-[11px] font-semibold text-inkSoft">RUN</span>
+      </button>
+
+      <button onclick="simulateAnomalyWeigh()"
+        class="ctrl-btn w-full text-left px-3 py-2.5 bg-stone hover:bg-stoneDeep border border-hairline hover:border-ink flex items-center justify-between">
+        <div>
+          <div class="text-[12px] font-semibold text-ink">3. 模拟异常波动 (+6.2 kg)</div>
+          <div class="font-mono text-[10px] text-graphite mt-0.5">防误触挂起 · 等待人工确认写入</div>
+        </div>
+        <span class="font-mono text-[11px] font-semibold text-inkSoft">RUN</span>
+      </button>
+
+      <button id="sim-bg-btn" onclick="toggleLifecycle()"
+        class="ctrl-btn w-full text-left px-3 py-2.5 bg-stone hover:bg-stoneDeep border border-hairline hover:border-ink flex items-center justify-between">
+        <div>
+          <div id="sim-bg-title" class="text-[12px] font-semibold text-ink">4. 切换前后台 (测试省电)</div>
+          <div id="sim-bg-sub" class="font-mono text-[10px] text-graphite mt-0.5">当前：前台活跃 · BLE 监听中</div>
+        </div>
+        <span id="sim-bg-tag" class="font-mono text-[10px] font-bold px-1.5 py-0.5 bg-ink text-paper">FG</span>
+      </button>
+
+      <button onclick="triggerGarminSync()"
+        class="ctrl-btn w-full text-left px-3 py-2.5 bg-ink text-paper hover:bg-inkSoft border border-ink flex items-center justify-between">
+        <div>
+          <div class="text-[12px] font-semibold">5. 触发 Garmin 同步</div>
+          <div class="font-mono text-[10px] text-paper/70 mt-0.5">Forerunner 255 → Health Sync</div>
+        </div>
+        <span class="font-mono text-[11px] font-bold text-signal">SYNC</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- =========================================================
+       旗舰安卓手机视口外壳（390 x 820 哑光深灰边框）
+  ========================================================== -->
+  <main class="relative w-full max-w-[390px] bg-paper border-[8px] border-[#252522] rounded-[34px] overflow-hidden flex flex-col"
+        style="height: 820px;">
+
+    <!-- Android 顶部状态栏 -->
+    <div class="px-6 pt-2.5 pb-1.5 flex items-center justify-between bg-paper text-[11px] font-mono font-semibold text-ink shrink-0">
+      <span id="phone-clock" class="tabular-nums">19:59</span>
+      <div class="w-16 h-3.5 bg-[#1A1A18] rounded-full"></div>
+      <div class="flex items-center gap-1.5">
+        <span>5G</span>
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M16 4h-2V2h-4v2H8C6.9 4 6 4.9 6 6v14c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2z"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- 主可滚动内容区 -->
+    <div class="relative flex-1 overflow-y-auto no-scrollbar flex flex-col bg-paper">
+
+      <!-- =====================================================
+           1. 顶部极简 HUD（1px 底部分割线）
+      ====================================================== -->
+      <header class="px-5 pt-2 pb-3 border-b border-hairline shrink-0">
+        <div class="flex items-start justify-between">
+          <div>
+            <h1 id="hud-sync-title" class="text-[21px] font-bold tracking-tight text-ink leading-tight tabular-nums">
+              今日已同步 · 19:59
+            </h1>
+            <p class="text-[12px] text-graphite mt-0.5 tabular-nums">
+              下次自动同步：明天 10:00
+            </p>
+          </div>
+          <!-- 极简线性设置图标 -->
+          <button onclick="toggleSettingsPanel()" aria-label="设置"
+            class="ctrl-btn w-9 h-9 -mr-1.5 flex items-center justify-center border border-transparent hover:border-hairline text-ink">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+              <path stroke-linecap="square" stroke-linejoin="miter" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- 硬件丝印风管线状态条：GARMIN → HEALTH SYNC → 三星健康 -->
+        <div class="mt-3 pt-2.5 border-t border-hairline/70 flex items-center justify-between font-mono text-[10px] tracking-wider text-ink">
+          <div class="flex items-center gap-1.5">
+            <span id="pipe-dot-1" class="w-1.5 h-1.5 bg-ink inline-block"></span>
+            <span class="font-semibold">GARMIN</span>
+          </div>
+          <span class="text-graphite">→</span>
+          <div class="flex items-center gap-1.5">
+            <span id="pipe-dot-2" class="w-1.5 h-1.5 bg-ink inline-block"></span>
+            <span class="font-semibold">HEALTH SYNC</span>
+          </div>
+          <span class="text-graphite">→</span>
+          <div class="flex items-center gap-1.5">
+            <span id="pipe-dot-3" class="w-1.5 h-1.5 bg-ink inline-block"></span>
+            <span class="font-sans font-semibold text-[11px] tracking-normal">三星健康</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- =====================================================
+           2. 中部 2.5D Vault Boy 交互舞台（约 34% 高度）
+              底部严格裁切贴合下方 1.5px 仪表盘顶边
+      ====================================================== -->
+      <section id="character-stage"
+        class="relative w-full bg-paper overflow-hidden flex flex-col items-center justify-end cursor-grab active:cursor-grabbing touch-none shrink-0"
+        style="height: 248px;">
+
+        <!-- 极淡的 Braun 印刷套准十字线（四角微细节） -->
+        <svg class="pointer-events-none absolute top-2.5 left-3 w-3 h-3 text-hairline" viewBox="0 0 12 12">
+          <path d="M6 0V12M0 6H12" stroke="currentColor" stroke-width="1"/>
+        </svg>
+        <svg class="pointer-events-none absolute top-2.5 right-3 w-3 h-3 text-hairline" viewBox="0 0 12 12">
+          <path d="M6 0V12M0 6H12" stroke="currentColor" stroke-width="1"/>
+        </svg>
+
+        <!-- 下拉张力细线指示条（仅在下拉时显现） -->
+        <div id="pull-indicator" class="pointer-events-none absolute top-2.5 inset-x-5 flex flex-col items-center opacity-0 transition-opacity duration-150">
+          <div class="flex items-center justify-between w-full font-mono text-[10px] text-graphite mb-1">
+            <span id="pull-label">下拉同步 GARMIN</span>
+            <span id="pull-pct" class="tabular-nums">0%</span>
+          </div>
+          <div class="w-full h-[1.5px] bg-hairline">
+            <div id="pull-bar" class="h-full bg-signal" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- 极简右上角交互提示丝印 -->
+        <div id="stage-hint" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 font-mono text-[10px] tracking-wide text-graphite/90 transition-opacity duration-200">
+          点手表或下拉同步
+        </div>
+
+        <!-- Vault Boy 半身像容器（跟随下拉阻尼位移） -->
+        <div id="vb-spring-wrap" class="relative w-full flex justify-center items-end" style="height: 222px;">
+          <div id="vb-svg-mount" class="w-[290px] h-[220px] flex items-end justify-center">
+            <!-- 动态渲染 2.5D Vault Boy 经典竖大拇指半身像 SVG -->
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           3. 主角区：Braun 精密蓝牙体脂秤仪表盘
+              1.5px 顶边结构线 + 凹陷哑光石灰色 #EAE6DC
+      ====================================================== -->
+      <section id="scale-instrument"
+        class="relative bg-stone border-t-[1.5px] border-b-[1.5px] border-ink shrink-0">
+
+        <!-- 丝印顶栏：左 BODY MASS // BLE，右极简蓝牙状态 -->
+        <div class="px-5 py-2 border-b border-hairline flex items-center justify-between">
+          <span class="font-mono text-[10px] font-bold tracking-[0.12em] text-graphite">BODY MASS // BLE</span>
+          <div class="flex items-center gap-1.5 font-mono text-[11px] font-semibold">
+            <!-- 极简静态蓝牙线条图标 -->
+            <svg id="ble-icon" class="w-3.5 h-3.5 text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+              <path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11"/>
+            </svg>
+            <span id="ble-state-text" class="text-ink">待机监听</span>
+          </div>
+        </div>
+
+        <!-- 主体重读数区（空闲态点击可展开历史趋势抽屉） -->
+        <div id="weight-display-area" onclick="handleScaleBodyClick()"
+          class="px-5 pt-4 pb-3 cursor-pointer hover:bg-stoneDeep/45 transition-colors">
+          <div class="flex items-baseline justify-center tabular-nums leading-none">
+            <span id="weight-int" class="font-display text-[62px] font-bold tracking-tight text-ink">81</span>
+            <span id="weight-dec" class="font-display text-[38px] font-medium tracking-tight text-inkSoft">.30</span>
+            <span class="font-mono text-[13px] font-bold text-graphite ml-1.5 -translate-y-7">KG</span>
+          </div>
+        </div>
+
+        <!-- 机械游标刻度尺（随实时重量 requestAnimationFrame 平滑滚动） -->
+        <div class="relative h-12 mx-5 mb-3.5 bg-paper border border-hairline overflow-hidden">
+          <!-- 固定居中的工业信号橙三角指针 -->
+          <div class="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center">
+            <svg class="w-3 h-2.5 text-signal" viewBox="0 0 12 10" fill="currentColor">
+              <polygon points="0,0 12,0 6,9" />
+            </svg>
+            <div class="w-[1.5px] h-9 bg-signal/85 -mt-0.5"></div>
+          </div>
+          <!-- 可横向平移的 SVG 刻度轨道 -->
+          <div id="vernier-track" class="absolute top-0 left-0 h-full will-change-transform">
+            <!-- JS 初始化绘制高精度 70.0kg - 95.0kg 刻度 -->
+          </div>
+        </div>
+
+        <!-- 3 列次级指标瑞士网格（1px 细线分隔） -->
+        <div class="grid grid-cols-3 border-t border-hairline bg-stone">
+          <!-- 列 1：体脂率（含 Phase 2 阻抗测算细线扫描） -->
+          <div class="px-3.5 py-2.5 border-r border-hairline">
+            <div class="font-mono text-[10px] text-graphite tracking-wide">体脂率</div>
+            <div id="metric-fat-val" class="font-mono text-[15px] font-bold text-ink mt-0.5 tabular-nums">25.5%</div>
+            <!-- 阻抗测算微进度条（仅 Phase 2 显示） -->
+            <div id="fat-scan-wrap" class="hidden mt-1">
+              <div class="w-full h-[2px] bg-hairline overflow-hidden relative">
+                <div class="impedance-bar absolute inset-y-0 w-1/2 bg-signal"></div>
+              </div>
+              <div class="font-mono text-[9px] text-signal mt-0.5">测算阻抗...</div>
+            </div>
+            <div id="fat-sub-note" class="font-mono text-[9px] text-graphite mt-0.5">生物电阻</div>
+          </div>
+
+          <!-- 列 2：较上次差值 -->
+          <div class="px-3.5 py-2.5 border-r border-hairline">
+            <div class="font-mono text-[10px] text-graphite tracking-wide">较上次</div>
+            <div id="metric-delta-val" class="font-mono text-[15px] font-bold text-ink mt-0.5 tabular-nums">-0.20 kg</div>
+            <div class="font-mono text-[9px] text-graphite mt-0.5">7日趋势平稳</div>
+          </div>
+
+          <!-- 列 3：记录时间 -->
+          <div class="px-3.5 py-2.5">
+            <div class="font-mono text-[10px] text-graphite tracking-wide">记录时间</div>
+            <div id="metric-time-val" class="font-mono text-[14px] font-bold text-ink mt-0.5 tabular-nums">19:26</div>
+            <div id="metric-date-val" class="font-mono text-[9px] text-graphite mt-0.5 tabular-nums">12-24</div>
+          </div>
+        </div>
+
+        <!-- 底部集成遥测细栏（Telemetry Bar：默认 / 5s 静音撤回 / 异常拦截） -->
+        <div id="telemetry-bar" class="relative border-t border-hairline bg-paper min-h-[38px] flex items-center px-5 transition-colors duration-200">
+          <!-- 5 秒静音撤回倒计时细线（贴紧顶边 1.5px） -->
+          <div id="undo-progress-line" class="hidden absolute top-0 left-0 h-[2px] bg-signal" style="width: 100%"></div>
+
+          <!-- 模式 A：默认同步遥测态 -->
+          <div id="tele-idle" class="w-full flex items-center justify-between text-[11px]">
+            <span id="tele-idle-text" class="font-mono text-inkSoft truncate">→ HEALTH SYNC · 已写入三星健康</span>
+            <button onclick="toggleDetailDrawer()" class="ctrl-btn font-mono text-[11px] font-bold text-ink hover:text-signal pl-2 shrink-0">
+              趋势 ›
+            </button>
+          </div>
+
+          <!-- 模式 B：5 秒静音撤回态 -->
+          <div id="tele-undo" class="hidden w-full flex items-center justify-between text-[11px]">
+            <span id="tele-undo-text" class="font-mono font-semibold text-ink tabular-nums">5.0s 后写入三星健康</span>
+            <button onclick="cancelPendingWrite()"
+              class="ctrl-btn font-mono text-[11px] font-bold text-ink bg-stone hover:bg-ink hover:text-paper border border-ink px-2.5 py-0.5">
+              撤回
+            </button>
+          </div>
+
+          <!-- 模式 C：异常波动挂起确认态 -->
+          <div id="tele-anomaly" class="hidden w-full flex items-center justify-between gap-2 text-[11px] py-1">
+            <span id="tele-anomaly-text" class="font-mono font-semibold text-ink truncate">骤变 +6.2 kg · 确认写入？</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="resolveAnomaly(false)"
+                class="ctrl-btn font-mono text-[10px] font-bold text-ink bg-paper hover:bg-stone border border-ink px-2 py-0.5">
+                丢弃
+              </button>
+              <button onclick="resolveAnomaly(true)"
+                class="ctrl-btn font-mono text-[10px] font-bold text-paper bg-signal hover:bg-ink border border-signal hover:border-ink px-2 py-0.5">
+                写入
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           4. 底部紧凑同步日志行 + 内联瑞士网格展开抽屉
+      ====================================================== -->
+      <section class="bg-paper flex-1 flex flex-col">
+        <button onclick="toggleDetailDrawer()"
+          class="w-full px-5 py-3.5 border-b border-hairline flex items-center justify-between text-left hover:bg-stone/50 transition-colors">
+          <div>
+            <div id="log-title" class="text-[13px] font-bold text-ink tabular-nums">最近同步 · 19:58</div>
+            <div id="log-summary" class="font-mono text-[11px] text-graphite mt-0.5 tabular-nums">6,842 步 · 跑步 5.2 km</div>
+          </div>
+          <svg id="drawer-chevron" class="w-4 h-4 text-ink transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="square" stroke-linejoin="miter" d="M19 9l-7 7-7-7" />
+          </svg>
+        </button>
+
+        <!-- 内联瑞士网格详情抽屉（7日折线 + Garmin 明细 + 手动校验） -->
+        <div id="detail-drawer" class="drawer-grid bg-paper">
+          <div class="drawer-inner">
+            <!-- 7 日体重趋势极细折线图 -->
+            <div class="px-5 py-3.5 border-b border-hairline">
+              <div class="flex items-center justify-between font-mono text-[10px] text-graphite mb-2">
+                <span>7-DAY WEIGHT TREND (KG)</span>
+                <span class="text-ink font-semibold">82.1 → 81.3</span>
+              </div>
+              <svg class="w-full h-14 overflow-visible" viewBox="0 0 320 48">
+                <!-- 网格基准线 -->
+                <line x1="0" y1="8" x2="320" y2="8" stroke="#C8C4B8" stroke-width="1" stroke-dasharray="2 3"/>
+                <line x1="0" y1="24" x2="320" y2="24" stroke="#C8C4B8" stroke-width="1" stroke-dasharray="2 3"/>
+                <line x1="0" y1="40" x2="320" y2="40" stroke="#C8C4B8" stroke-width="1" stroke-dasharray="2 3"/>
+                <!-- 折线 -->
+                <polyline points="8,10 60,14 112,18 164,22 216,25 268,30 312,35"
+                          fill="none" stroke="#1A1A18" stroke-width="1.6" stroke-linejoin="miter"/>
+                <!-- 节点 -->
+                <circle cx="8" cy="10" r="2.2" fill="#1A1A18"/>
+                <circle cx="60" cy="14" r="2.2" fill="#1A1A18"/>
+                <circle cx="112" cy="18" r="2.2" fill="#1A1A18"/>
+                <circle cx="164" cy="22" r="2.2" fill="#1A1A18"/>
+                <circle cx="216" cy="25" r="2.2" fill="#1A1A18"/>
+                <circle cx="268" cy="30" r="2.2" fill="#1A1A18"/>
+                <circle cx="312" cy="35" r="3.2" fill="#D94E28"/>
+              </svg>
+            </div>
+
+            <!-- Garmin 同步指标 2x2 瑞士网格 -->
+            <div class="grid grid-cols-2 border-b border-hairline font-mono">
+              <div class="px-5 py-2.5 border-r border-b border-hairline">
+                <div class="text-[10px] text-graphite">今日步数</div>
+                <div id="detail-steps" class="text-[14px] font-bold text-ink mt-0.5 tabular-nums">6,842</div>
+              </div>
+              <div class="px-5 py-2.5 border-b border-hairline">
+                <div class="text-[10px] text-graphite">户外跑步</div>
+                <div class="text-[14px] font-bold text-ink mt-0.5 tabular-nums">5.20 km</div>
+              </div>
+              <div class="px-5 py-2.5 border-r border-hairline">
+                <div class="text-[10px] text-graphite">静息心率</div>
+                <div class="text-[14px] font-bold text-ink mt-0.5 tabular-nums">54 bpm</div>
+              </div>
+              <div class="px-5 py-2.5">
+                <div class="text-[10px] text-graphite">活动消耗</div>
+                <div class="text-[14px] font-bold text-ink mt-0.5 tabular-nums">486 kcal</div>
+              </div>
+            </div>
+
+            <!-- 底部操作栏：手动补录 / 蓝牙自检 -->
+            <div class="px-5 py-3 flex items-center gap-2">
+              <button onclick="simulateBarefootWeigh()"
+                class="ctrl-btn flex-1 py-2 border border-ink bg-stone hover:bg-ink hover:text-paper font-mono text-[11px] font-semibold">
+                手动触发称重
+              </button>
+              <button onclick="showStatusNote('BLE Service UUID 0x181B 监听正常')"
+                class="ctrl-btn flex-1 py-2 border border-hairline hover:border-ink bg-paper font-mono text-[11px] font-semibold text-inkSoft">
+                BLE 通道自检
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部极简硬件型号注脚 -->
+        <div class="mt-auto px-5 py-3 flex items-center justify-between font-mono text-[9px] text-graphite/80">
+          <span>SYNAPSE HEALTH // BRIDGE</span>
+          <span>GARMIN FR255 + BLE SCALE</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- 设置极简覆盖层（非弹窗风格，瑞士网格面板） -->
+    <div id="settings-overlay" class="hidden absolute inset-0 bg-paper/95 z-30 flex flex-col">
+      <div class="px-5 pt-10 pb-3 border-b-[1.5px] border-ink flex items-center justify-between bg-stone">
+        <span class="font-mono text-xs font-bold tracking-wider">SETTINGS // 同步配置</span>
+        <button onclick="toggleSettingsPanel()" class="ctrl-btn font-mono text-xs font-bold px-2 py-0.5 border border-ink bg-paper">
+          关闭
+        </button>
+      </div>
+      <div class="divide-y divide-hairline font-mono text-xs">
+        <div class="px-5 py-4 flex items-center justify-between">
+          <div>
+            <div class="font-sans font-semibold text-ink">自动同步计划</div>
+            <div class="text-[10px] text-graphite mt-0.5">Garmin → Health Sync → 三星健康</div>
+          </div>
+          <span class="font-bold text-ink">10:00 每日</span>
+        </div>
+        <div class="px-5 py-4 flex items-center justify-between">
+          <div>
+            <div class="font-sans font-semibold text-ink">体脂秤前台监听策略</div>
+            <div class="text-[10px] text-graphite mt-0.5">Lifecycle.RESUMED 绑定 · 后台自动释放</div>
+          </div>
+          <span class="font-bold text-signal">已启用</span>
+        </div>
+        <div class="px-5 py-4 flex items-center justify-between">
+          <div>
+            <div class="font-sans font-semibold text-ink">异常体重拦截阈值</div>
+            <div class="text-[10px] text-graphite mt-0.5">单次波动超过 ±3.0 kg 挂起确认</div>
+          </div>
+          <span class="font-bold text-ink">±3.0 KG</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 极简底部状态通知条（无模糊阴影，1.5px 边框） -->
+    <div id="status-toast"
+      class="pointer-events-none absolute bottom-4 left-4 right-4 bg-ink text-paper px-3.5 py-2.5 font-mono text-[11px] flex items-center justify-between opacity-0 translate-y-3 transition-all duration-200 z-40">
+      <span id="status-toast-text">已同步至三星健康</span>
+      <span class="w-1.5 h-1.5 bg-signal shrink-0 ml-2"></span>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       交互逻辑、状态机、2.5D Vault Boy 渲染与游标刻度尺动画引擎
+  ========================================================== -->
+  <script>
+    const appState = {
+      charState: 'idle',      // 'idle' | 'pulling' | 'syncing' | 'weighing' | 'celebrate' | 'anomaly' | 'paused'
+      isForeground: true,
+      isBlinking: false,
+      pullProgress: 0,        // 0..1
+      drawerOpen: false,
+
+      // 体重与游标刻度状态
+      committedWeight: 81.30,
+      committedFat: '25.5%',
+      committedDelta: '-0.20 kg',
+      committedTime: '19:26',
+      committedDate: '12-24',
+
+      displayWeight: 81.30,
+      targetWeight: 81.30,
+      pendingWeight: null,
+      pendingFat: null,
+      pendingDelta: null,
+
+      // Garmin 数据
+      steps: 6842,
+      lastSyncHHMM: '19:59'
+    };
+
+    let weighTimer = null;
+    let phase2Timer = null;
+    let undoInterval = null;
+    let syncTimer = null;
+    let celebrateTimer = null;
+    let toastTimer = null;
+
+    /* =========================================================
+       1. 游标刻度尺初始化与平滑插值渲染（requestAnimationFrame）
+          每 1.0 kg = 60px (每 0.1 kg = 6px)
+    ========================================================== */
+    const RULER_MIN_KG = 70;
+    const RULER_MAX_KG = 95;
+    const PX_PER_KG = 60;
+
+    function initVernierRuler() {
+      const track = document.getElementById('vernier-track');
+      const totalKg = RULER_MAX_KG - RULER_MIN_KG;
+      const width = totalKg * PX_PER_KG;
+      let svgParts = [`<svg width="${width}" height="48" viewBox="0 0 ${width} 48">`];
+
+      for (let step = 0; step <= totalKg * 10; step++) {
+        const kg = RULER_MIN_KG + step / 10;
+        const x = (step / 10) * PX_PER_KG;
+        const isMajor = step % 10 === 0;
+        const isHalf = step % 5 === 0 && !isMajor;
+
+        if (isMajor) {
+          svgParts.push(`<line x1="${x}" y1="0" x2="${x}" y2="20" stroke="#1A1A18" stroke-width="1.4"/>`);
+          svgParts.push(`<text x="${x}" y="38" text-anchor="middle" fill="#6E6C64" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">${kg.toFixed(0)}</text>`);
+        } else if (isHalf) {
+          svgParts.push(`<line x1="${x}" y1="0" x2="${x}" y2="14" stroke="#45443F" stroke-width="1.1"/>`);
+        } else {
+          svgParts.push(`<line x1="${x}" y1="0" x2="${x}" y2="9" stroke="#C8C4B8" stroke-width="1"/>`);
+        }
+      }
+      svgParts.push('</svg>');
+      track.innerHTML = svgParts.join('');
+    }
+
+    function updateRulerPosition(weightVal) {
+      const track = document.getElementById('vernier-track');
+      const container = track.parentElement;
+      const centerX = container.clientWidth / 2;
+      const offsetPx = centerX - (weightVal - RULER_MIN_KG) * PX_PER_KG;
+      track.style.transform = `translate3d(${offsetPx.toFixed(2)}px, 0, 0)`;
+    }
+
+    function updateWeightDigits(val) {
+      const fixed = val.toFixed(2);
+      const [intPart, decPart] = fixed.split('.');
+      document.getElementById('weight-int').textContent = intPart;
+      document.getElementById('weight-dec').textContent = '.' + decPart;
+    }
+
+    // 连续平滑插值循环
+    function animationLoop() {
+      const diff = appState.targetWeight - appState.displayWeight;
+      if (Math.abs(diff) > 0.002) {
+        appState.displayWeight += diff * 0.16;
+        updateWeightDigits(appState.displayWeight);
+        updateRulerPosition(appState.displayWeight);
+      } else if (appState.displayWeight !== appState.targetWeight) {
+        appState.displayWeight = appState.targetWeight;
+        updateWeightDigits(appState.displayWeight);
+        updateRulerPosition(appState.displayWeight);
+      }
+      requestAnimationFrame(animationLoop);
+    }
+
+    /* =========================================================
+       2. 2.5D 矢量 Vault Boy 经典竖大拇指半身像渲染器
+          严格裁切在底部 y=220，贴合下方 1.5px 仪表盘顶边
+    ========================================================== */
+    function renderVaultBoy() {
+      const st = appState.charState;
+      const pull = appState.pullProgress;
+      const isIdle = st === 'idle';
+      const isPulling = st === 'pulling';
+      const isSyncing = st === 'syncing';
+      const isWeighing = st === 'weighing';
+      const isCelebrate = st === 'celebrate';
+      const isAnomaly = st === 'anomaly';
+      const isPaused = st === 'paused';
+
+      // 动态头部姿态与旋转
+      let headY = 0;
+      let headRot = 0;
+      if (isWeighing) { headY = 7; headRot = 6; }
+      else if (isPulling) { headY = pull * 5; headRot = -pull * 10; }
+      else if (isSyncing) { headY = 2; headRot = -9; }
+      else if (isAnomaly) { headY = 2; headRot = 9; }
+      else if (isPaused) { headY = 5; headRot = 4; }
+      else if (isCelebrate) { headY = -3; headRot = -2; }
+
+      // 右手（观众视角右侧）经典大拇指动态偏移
+      let thumbY = 0;
+      let thumbScale = 1;
+      if (isWeighing) { thumbY = 14; thumbScale = 0.94; }
+      else if (isPaused) { thumbY = 22; thumbScale = 0.92; }
+      else if (isAnomaly) { thumbY = 18; thumbScale = 0.92; }
+      else if (isCelebrate) { thumbY = -8; thumbScale = 1.07; }
+
+      // 左手 Garmin 手表抬起偏移
+      let watchY = 0;
+      if (isSyncing) watchY = -14;
+      else if (isPulling) watchY = -pull * 15;
+
+      // 眼睛渲染（支持经典 Vault Boy 招牌眨眼）
+      let eyesSVG = '';
+      if (isPaused) {
+        // 后台安详闭眼
+        eyesSVG = `
+          <path d="M116 92 Q122 97 128 92" fill="none" stroke="#1A1A18" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M148 92 Q154 97 160 92" fill="none" stroke="#1A1A18" stroke-width="2.6" stroke-linecap="round"/>
+        `;
+      } else if (isIdle || isCelebrate) {
+        if (appState.isBlinking && isIdle) {
+          eyesSVG = `
+            <path d="M116 91 Q122 95 128 91" fill="none" stroke="#1A1A18" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M148 91 Q154 95 160 91" fill="none" stroke="#1A1A18" stroke-width="2.6" stroke-linecap="round"/>
+          `;
+        } else {
+          // 标志性 Vault Boy 左眼明亮 + 右眼开心眨眼 (Wink)
+          eyesSVG = `
+            <ellipse cx="122" cy="91" rx="4.4" ry="5.8" fill="#1A1A18"/>
+            <circle cx="123.6" cy="88.8" r="1.6" fill="#F4F1EA"/>
+            <path d="M146 92 Q154 84 162 92" fill="none" stroke="#1A1A18" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M159 90 L163 87" fill="none" stroke="#1A1A18" stroke-width="2" stroke-linecap="round"/>
+          `;
+        }
+      } else if (isWeighing) {
+        // 专注低头盯住下方体重数字
+        eyesSVG = `
+          <ellipse cx="122" cy="95" rx="4.2" ry="5" fill="#1A1A18"/>
+          <circle cx="123" cy="94" r="1.4" fill="#F4F1EA"/>
+          <ellipse cx="154" cy="95" rx="4.2" ry="5" fill="#1A1A18"/>
+          <circle cx="155" cy="94" r="1.4" fill="#F4F1EA"/>
+        `;
+      } else if (isSyncing || isPulling) {
+        // 斜眼看向左侧 Garmin 手表
+        eyesSVG = `
+          <ellipse cx="119" cy="92" rx="4.2" ry="5.2" fill="#1A1A18"/>
+          <circle cx="120" cy="90.2" r="1.4" fill="#F4F1EA"/>
+          <ellipse cx="150" cy="92" rx="4.2" ry="5.2" fill="#1A1A18"/>
+          <circle cx="151" cy="90.2" r="1.4" fill="#F4F1EA"/>
+        `;
+      } else if (isAnomaly) {
+        // 疑惑表情
+        eyesSVG = `
+          <ellipse cx="122" cy="92" rx="4.2" ry="5.2" fill="#1A1A18"/>
+          <circle cx="123.2" cy="90.5" r="1.4" fill="#F4F1EA"/>
+          <ellipse cx="154" cy="91" rx="4.6" ry="5.6" fill="#1A1A18"/>
+          <circle cx="155.2" cy="89.5" r="1.5" fill="#F4F1EA"/>
+        `;
+      }
+
+      // 眉毛渲染
+      const browsSVG = isAnomaly
+        ? `
+          <path d="M114 82 Q122 80 130 83" fill="none" stroke="#1A1A18" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M146 78 Q154 72 162 77" fill="none" stroke="#1A1A18" stroke-width="2.4" stroke-linecap="round"/>
+        `
+        : `
+          <path d="M114 79 Q122 74 130 78" fill="none" stroke="#1A1A18" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M146 78 Q154 73 162 79" fill="none" stroke="#1A1A18" stroke-width="2.4" stroke-linecap="round"/>
+        `;
+
+      // 嘴巴渲染（标志性露白牙大笑 vs 专注 vs 疑惑）
+      let mouthSVG = '';
+      if (isIdle || isCelebrate) {
+        mouthSVG = `
+          <path d="M118 106 Q138 126 158 106 Q138 111 118 106 Z"
+                fill="#FFFFFF" stroke="#1A1A18" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="M115 104 Q118 108 121 107" fill="none" stroke="#1A1A18" stroke-width="2" stroke-linecap="round"/>
+          <path d="M161 104 Q158 108 155 107" fill="none" stroke="#1A1A18" stroke-width="2" stroke-linecap="round"/>
+        `;
+      } else if (isWeighing) {
+        mouthSVG = `<path d="M130 111 Q138 109 146 111" fill="none" stroke="#1A1A18" stroke-width="2.6" stroke-linecap="round"/>`;
+      } else if (isAnomaly) {
+        mouthSVG = `<path d="M128 113 Q138 108 148 114" fill="none" stroke="#1A1A18" stroke-width="2.6" stroke-linecap="round"/>`;
+      } else if (isPaused) {
+        mouthSVG = `<path d="M132 111 Q138 114 144 111" fill="none" stroke="#1A1A18" stroke-width="2.2" stroke-linecap="round"/>`;
+      } else {
+        mouthSVG = `<path d="M124 108 Q138 118 152 108" fill="none" stroke="#1A1A18" stroke-width="2.6" stroke-linecap="round"/>`;
+      }
+
+      const mount = document.getElementById('vb-svg-mount');
+      mount.innerHTML = `
+        <svg class="w-[290px] h-[220px] overflow-visible ${isIdle ? 'vb-breathe' : ''}" viewBox="0 0 290 220">
+          <defs>
+            <!-- 严格裁切在 y=220，使半身像无缝贴合下方 1.5px 仪表盘顶边 -->
+            <clipPath id="vb-bottom-clip">
+              <rect x="0" y="0" width="290" height="220"/>
+            </clipPath>
+          </defs>
+
+          <g clip-path="url(#vb-bottom-clip)">
+            <!-- 1. 复古 Vault 蓝灰连体服躯干 (#2F5475) + 芥末黄领口 (#E5A93B) -->
+            <path d="M74 220 C74 166, 98 144, 138 144 C178 144, 202 166, 202 220 Z"
+                  fill="#2F5475" stroke="#1A1A18" stroke-width="3" stroke-linejoin="round"/>
+            <!-- 2.5D 左侧阴影面 -->
+            <path d="M76 220 C76 170, 96 150, 122 146 L114 220 Z" fill="#23405B"/>
+            <!-- 经典黄色立领与中线拉链 -->
+            <path d="M112 146 L138 172 L164 146 L158 139 L138 157 L118 139 Z"
+                  fill="#E5A93B" stroke="#1A1A18" stroke-width="2.6" stroke-linejoin="round"/>
+            <line x1="138" y1="172" x2="138" y2="220" stroke="#E5A93B" stroke-width="4"/>
+            <line x1="138" y1="172" x2="138" y2="220" stroke="#1A1A18" stroke-width="1.4" stroke-dasharray="4 4"/>
+            <!-- 胸口微标 -->
+            <rect x="150" y="176" width="16" height="9" fill="#E5A93B" stroke="#1A1A18" stroke-width="1.6"/>
+
+            <!-- 2. 头部组（50年代美式复古漫画比例 + 金色大背头卷刘海） -->
+            <g transform="translate(0, ${headY}) rotate(${headRot}, 138, 102)">
+              <!-- 脖子 -->
+              <rect x="125" y="128" width="26" height="22" rx="6" fill="#F2C39C" stroke="#1A1A18" stroke-width="2.8"/>
+              <path d="M126 132 Q138 140 150 132 L150 139 Q138 146 126 139 Z" fill="#DFA87D"/>
+
+              <!-- 耳朵 -->
+              <circle cx="96" cy="96" r="10" fill="#FAD2AE" stroke="#1A1A18" stroke-width="2.8"/>
+              <path d="M94 93 Q98 96 94 100" fill="none" stroke="#1A1A18" stroke-width="1.8" stroke-linecap="round"/>
+              <circle cx="180" cy="96" r="10" fill="#FAD2AE" stroke="#1A1A18" stroke-width="2.8"/>
+
+              <!-- 脸部轮廓 -->
+              <path d="M98 84 C98 54, 114 44, 138 44 C162 44, 178 54, 178 84 C178 118, 162 136, 138 136 C114 136, 98 118, 98 84 Z"
+                    fill="#FAD2AE" stroke="#1A1A18" stroke-width="3" stroke-linejoin="round"/>
+              <!-- 2.5D 脸颊柔和阴影 -->
+              <path d="M100 88 C101 116, 116 133, 138 134 C122 132, 110 116, 108 90 Z" fill="#EBB88D"/>
+
+              <!-- 标志性金色大卷刘海 (Vault Boy Pompadour) -->
+              <path d="M94 86 C88 52, 108 24, 144 26 C172 28, 186 48, 182 82 C175 68, 164 60, 146 62 C128 64, 114 58, 106 72 C102 78, 98 84, 94 86 Z"
+                    fill="#F2C14E" stroke="#1A1A18" stroke-width="3" stroke-linejoin="round"/>
+              <!-- 标志性头顶翘起卷发尖 -->
+              <path d="M124 28 C134 12, 162 14, 170 32 C160 28, 146 28, 138 35"
+                    fill="#F2C14E" stroke="#1A1A18" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <!-- 头发 Cel 阴影与高光线 -->
+              <path d="M102 68 C114 54, 132 56, 152 54 C164 53, 173 59, 178 68 C170 62, 158 58, 144 60 C126 62, 112 58, 102 68 Z"
+                    fill="#D69828"/>
+              <path d="M126 38 Q144 33 160 40" fill="none" stroke="#F4F1EA" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
+
+              <!-- 眉毛、眼睛、经典小鼻、嘴巴 -->
+              ${browsSVG}
+              ${eyesSVG}
+              <path d="M138 93 Q143 99 137 102" fill="none" stroke="#1A1A18" stroke-width="2.4" stroke-linecap="round"/>
+              ${mouthSVG}
+            </g>
+
+            <!-- 3. 异常态问号 / 后台态 Zzz -->
+            ${isAnomaly ? `
+              <g transform="translate(198, 42)">
+                <text x="0" y="28" font-family="Space Grotesk, sans-serif" font-size="34" font-weight="700" fill="#D94E28" stroke="#1A1A18" stroke-width="1.5">?</text>
+              </g>
+            ` : ''}
+            ${isPaused ? `
+              <g class="sleep-z" font-family="JetBrains Mono, monospace" font-weight="700" fill="#6E6C64">
+                <text x="194" y="64" font-size="16">z</text>
+                <text x="206" y="50" font-size="12">z</text>
+              </g>
+            ` : ''}
+
+            <!-- 4. 左手 + Garmin Forerunner 255 运动手表（可点击热区） -->
+            <g transform="translate(0, ${watchY})" onclick="handleWatchClick(event)" class="cursor-pointer">
+              <title>点击 Garmin 手表同步数据</title>
+              <!-- 左袖与前臂 -->
+              <path d="M54 220 L58 176 C59 166, 76 164, 86 172 L96 220 Z"
+                    fill="#2F5475" stroke="#1A1A18" stroke-width="3" stroke-linejoin="round"/>
+              <!-- 手腕皮肤 -->
+              <rect x="60" y="156" width="26" height="26" rx="10" fill="#FAD2AE" stroke="#1A1A18" stroke-width="2.8"/>
+              <!-- Garmin 黑色 GPS 圆形运动手表 -->
+              <rect x="61" y="158" width="24" height="22" rx="4" fill="#1A1A18"/>
+              <circle cx="73" cy="168" r="10.5" fill="#2A2A27" stroke="#1A1A18" stroke-width="2.2"/>
+              <circle cx="73" cy="168" r="7" fill="${isSyncing || isPulling ? '#D94E28' : '#3B423F'}"/>
+              <!-- 表盘刻度微点 -->
+              <circle cx="73" cy="168" r="2.2" fill="#F4F1EA"/>
+              <!-- 同步时发出清晰机械雷达弧线 -->
+              ${isSyncing ? `
+                <circle cx="73" cy="168" r="14" fill="none" stroke="#D94E28" stroke-width="2" class="radar-arc-1"/>
+                <circle cx="73" cy="168" r="14" fill="none" stroke="#1A1A18" stroke-width="1.5" class="radar-arc-2"/>
+              ` : ''}
+            </g>
+
+            <!-- 5. 右手（观众视角右侧）：标志性 Vault Boy 粗犷竖大拇指！ -->
+            <g transform="translate(182, ${102 + thumbY}) scale(${thumbScale})">
+              <!-- 袖口 -->
+              <path d="M6 118 L12 72 L46 76 L50 118 Z"
+                    fill="#2F5475" stroke="#1A1A18" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M11 72 L46 76 L47 84 L10 80 Z"
+                    fill="#E5A93B" stroke="#1A1A18" stroke-width="2.4" stroke-linejoin="round"/>
+
+              <!-- 拳头主体与标志性向上竖起的大拇指 -->
+              <!-- 大拇指 -->
+              <path d="M16 42 C14 26, 15 10, 23 6 C30 3, 36 10, 34 22 C33 30, 32 36, 34 40"
+                    fill="#FAD2AE" stroke="#1A1A18" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <!-- 大拇指高光与指节线 -->
+              <path d="M21 15 Q24 13 27 16" fill="none" stroke="#1A1A18" stroke-width="1.6" stroke-linecap="round"/>
+
+              <!-- 拳头掌部与四根卷曲手指（厚实 1950s 卡通透视感） -->
+              <path d="M10 42 C8 38, 14 36, 20 38 L46 38 C53 38, 55 46, 49 50 C54 52, 54 60, 48 63 C52 66, 51 73, 44 75 L16 75 C8 75, 6 62, 10 42 Z"
+                    fill="#FAD2AE" stroke="#1A1A18" stroke-width="3" stroke-linejoin="round"/>
+              <!-- 卷曲手指分界线 -->
+              <path d="M33 49 L49 50" stroke="#1A1A18" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M32 62 L48 63" stroke="#1A1A18" stroke-width="2.4" stroke-linecap="round"/>
+              <!-- 拳头底部 Cel 阴影 -->
+              <path d="M14 70 L44 70 C44 74, 38 74, 16 74 Z" fill="#E5AE82"/>
+            </g>
+
+            <!-- 6. 成功庆祝时的复古印刷放射星芒 -->
+            ${isCelebrate ? `
+              <g class="vb-burst" stroke="#D94E28" stroke-width="2.2" stroke-linecap="square">
+                <line x1="205" y1="78" x2="205" y2="64"/>
+                <line x1="224" y1="86" x2="235" y2="75"/>
+                <line x1="186" y1="84" x2="176" y2="73"/>
+                <line x1="234" y1="104" x2="246" y2="104"/>
+              </g>
+            ` : ''}
+          </g>
+        </svg>
+      `;
+    }
+
+    /* =========================================================
+       3. 下拉手势同步 Garmin（支持鼠标拖拽与移动端触控）
+    ========================================================== */
+    const stageEl = document.getElementById('character-stage');
+    const springWrap = document.getElementById('vb-spring-wrap');
+    const pullIndicator = document.getElementById('pull-indicator');
+    const pullBar = document.getElementById('pull-bar');
+    const pullPct = document.getElementById('pull-pct');
+    const pullLabel = document.getElementById('pull-label');
+    const stageHint = document.getElementById('stage-hint');
+
+    let dragging = false;
+    let startY = 0;
+    let dragDist = 0;
+    const PULL_LIMIT = 82;
+
+    function startPull(y) {
+      if (!appState.isForeground || appState.charState === 'syncing' || appState.charState === 'weighing') return;
+      dragging = true;
+      startY = y;
+      dragDist = 0;
+      springWrap.style.transition = 'none';
+    }
+
+    function movePull(y) {
+      if (!dragging) return;
+      const dy = Math.max(0, y - startY);
+      if (dy < 6) return;
+
+      dragDist = Math.min(PULL_LIMIT, dy * 0.56);
+      appState.pullProgress = Math.min(1, dragDist / (PULL_LIMIT * 0.85));
+      appState.charState = 'pulling';
+
+      springWrap.style.transform = `translateY(${dragDist * 0.28}px)`;
+      pullIndicator.style.opacity = '1';
+      stageHint.style.opacity = '0';
+      pullBar.style.width = `${Math.round(appState.pullProgress * 100)}%`;
+      pullPct.textContent = `${Math.round(appState.pullProgress * 100)}%`;
+      pullLabel.textContent = appState.pullProgress >= 0.88 ? '松手开始同步 GARMIN' : '下拉同步 GARMIN';
+      renderVaultBoy();
+    }
+
+    function endPull() {
+      if (!dragging) return;
+      dragging = false;
+      springWrap.style.transition = 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)';
+      springWrap.style.transform = 'translateY(0px)';
+      pullIndicator.style.opacity = '0';
+      stageHint.style.opacity = '1';
+
+      const shouldSync = appState.pullProgress >= 0.88;
+      appState.pullProgress = 0;
+
+      if (shouldSync) {
+        triggerGarminSync();
+      } else if (appState.charState === 'pulling') {
+        appState.charState = 'idle';
+        renderVaultBoy();
+      }
+    }
+
+    stageEl.addEventListener('mousedown', e => startPull(e.clientY));
+    window.addEventListener('mousemove', e => movePull(e.clientY));
+    window.addEventListener('mouseup', () => endPull());
+
+    stageEl.addEventListener('touchstart', e => startPull(e.touches[0].clientY), { passive: true });
+    stageEl.addEventListener('touchmove', e => movePull(e.touches[0].clientY), { passive: true });
+    stageEl.addEventListener('touchend', () => endPull());
+
+    function handleWatchClick(e) {
+      e.stopPropagation();
+      if (dragDist > 8) return;
+      triggerGarminSync();
+    }
+
+    /* =========================================================
+       4. 场景 5：Garmin 手表同步流程
+    ========================================================== */
+    function triggerGarminSync() {
+      if (!appState.isForeground) {
+        showStatusNote('应用在后台休眠中，请先切回前台');
+        return;
+      }
+      if (appState.charState === 'syncing' || appState.charState === 'weighing') return;
+
+      clearAllTimers();
+      appState.charState = 'syncing';
+      setPipelineActive(true);
+      renderVaultBoy();
+
+      syncTimer = setTimeout(() => {
+        setPipelineActive(false);
+        const nowStr = getHHMM();
+        appState.lastSyncHHMM = nowStr;
+        appState.steps += Math.floor(Math.random() * 140 + 35);
+
+        document.getElementById('hud-sync-title').textContent = `今日已同步 · ${nowStr}`;
+        document.getElementById('phone-clock').textContent = nowStr;
+        document.getElementById('log-title').textContent = `最近同步 · ${nowStr}`;
+        document.getElementById('log-summary').textContent = `${appState.steps.toLocaleString()} 步 · 跑步 5.2 km`;
+        document.getElementById('detail-steps').textContent = appState.steps.toLocaleString();
+
+        enterCelebrate('Garmin 数据已同步至三星健康');
+      }, 1500);
+    }
+
+    function setPipelineActive(active) {
+      const dots = [
+        document.getElementById('pipe-dot-1'),
+        document.getElementById('pipe-dot-2'),
+        document.getElementById('pipe-dot-3')
+      ];
+      dots.forEach(d => {
+        if (active) {
+          d.className = 'w-1.5 h-1.5 bg-signal inline-block pipe-pulse';
+        } else if (!appState.isForeground) {
+          d.className = 'w-1.5 h-1.5 border border-graphite inline-block';
+        } else {
+          d.className = 'w-1.5 h-1.5 bg-ink inline-block';
+        }
+      });
+    }
+
+    /* =========================================================
+       5. 场景 1 & 2 & 3：体脂秤两阶段称重、静默降级、5s撤回与异常拦截
+    ========================================================== */
+    function simulateBarefootWeigh() {
+      runWeighSequence({
+        finalWeight: 81.10,
+        hasImpedance: true,
+        finalFat: '25.3%',
+        isAnomaly: false
+      });
+    }
+
+    function simulateSocksWeigh() {
+      runWeighSequence({
+        finalWeight: 81.45,
+        hasImpedance: false,
+        finalFat: '--.-%',
+        isAnomaly: false
+      });
+    }
+
+    function simulateAnomalyWeigh() {
+      runWeighSequence({
+        finalWeight: +(appState.committedWeight + 6.20).toFixed(2),
+        hasImpedance: false,
+        finalFat: '--.-%',
+        isAnomaly: true
+      });
+    }
+
+    function runWeighSequence({ finalWeight, hasImpedance, finalFat, isAnomaly }) {
+      if (!appState.isForeground) {
+        showStatusNote('后台已暂停 BLE 扫描，请先切回前台');
+        return;
+      }
+      clearAllTimers();
+      resetTelemetryBar('idle');
+
+      appState.charState = 'weighing';
+      setBleStatus('实时称重', true);
+      renderVaultBoy();
+
+      // Phase 1: 实时波动收敛（约 1.3s）
+      let step = 0;
+      const samples = [
+        finalWeight - 0.85,
+        finalWeight + 0.42,
+        finalWeight - 0.18,
+        finalWeight + 0.06,
+        finalWeight
+      ];
+
+      weighTimer = setInterval(() => {
+        appState.targetWeight = samples[step];
+        step++;
+        if (step >= samples.length) {
+          clearInterval(weighTimer);
+
+          // 异常波动直接拦截，不进入体脂测算
+          if (isAnomaly) {
+            handleAnomalyDetected(finalWeight);
+            return;
+          }
+
+          // Phase 2: 体重锁定，进入阻抗体脂测算
+          setBleStatus('测算阻抗', true);
+          document.getElementById('metric-fat-val').textContent = '--.-%';
+          document.getElementById('fat-sub-note').classList.add('hidden');
+          document.getElementById('fat-scan-wrap').classList.remove('hidden');
+
+          phase2Timer = setTimeout(() => {
+            document.getElementById('fat-scan-wrap').classList.add('hidden');
+            document.getElementById('fat-sub-note').classList.remove('hidden');
+
+            const deltaVal = finalWeight - appState.committedWeight;
+            const deltaStr = `${deltaVal >= 0 ? '+' : ''}${deltaVal.toFixed(2)} kg`;
+
+            appState.pendingWeight = finalWeight;
+            appState.pendingFat = finalFat;
+            appState.pendingDelta = deltaStr;
+
+            document.getElementById('metric-fat-val').textContent = finalFat;
+            document.getElementById('fat-sub-note').textContent = hasImpedance ? '生物电阻' : '仅体重';
+            document.getElementById('metric-delta-val').textContent = deltaStr;
+            document.getElementById('metric-time-val').textContent = '刚刚';
+
+            setBleStatus('待机监听', false);
+            appState.charState = 'celebrate';
+            renderVaultBoy();
+
+            // 启动 5 秒静音撤回倒计时
+            startFiveSecondUndo(hasImpedance);
+          }, hasImpedance ? 1700 : 1900);
+        }
+      }, 260);
+    }
+
+    function startFiveSecondUndo(hasImpedance) {
+      resetTelemetryBar('undo');
+      const line = document.getElementById('undo-progress-line');
+      const txt = document.getElementById('tele-undo-text');
+      let remainingMs = 5000;
+      const tickMs = 50;
+
+      line.classList.remove('hidden');
+      line.style.width = '100%';
+
+      undoInterval = setInterval(() => {
+        remainingMs -= tickMs;
+        const pct = Math.max(0, (remainingMs / 5000) * 100);
+        line.style.width = `${pct}%`;
+        txt.textContent = `${(remainingMs / 1000).toFixed(1)}s 后写入三星健康`;
+
+        if (remainingMs <= 0) {
+          clearInterval(undoInterval);
+          commitPendingWeight(hasImpedance ? '已写入体重与体脂至 Health Sync' : '已降级仅写入体重至 Health Sync');
+        }
+      }, tickMs);
+    }
+
+    function cancelPendingWrite() {
+      clearInterval(undoInterval);
+      // 还原为上次已提交的记录
+      appState.targetWeight = appState.committedWeight;
+      document.getElementById('metric-fat-val').textContent = appState.committedFat;
+      document.getElementById('fat-sub-note').textContent = '生物电阻';
+      document.getElementById('metric-delta-val').textContent = appState.committedDelta;
+      document.getElementById('metric-time-val').textContent = appState.committedTime;
+
+      resetTelemetryBar('idle');
+      appState.charState = 'idle';
+      renderVaultBoy();
+      showStatusNote('已撤回本次称重，未写入三星健康');
+    }
+
+    function commitPendingWeight(msg) {
+      const nowStr = getHHMM();
+      appState.committedWeight = appState.pendingWeight;
+      appState.committedFat = appState.pendingFat;
+      appState.committedDelta = appState.pendingDelta;
+      appState.committedTime = nowStr;
+
+      document.getElementById('metric-time-val').textContent = nowStr;
+      document.getElementById('tele-idle-text').textContent = `→ HEALTH SYNC · 已写入 ${nowStr}`;
+      resetTelemetryBar('idle');
+
+      appState.charState = 'idle';
+      renderVaultBoy();
+      showStatusNote(msg);
+    }
+
+    function handleAnomalyDetected(anomalyWeight) {
+      const diff = (anomalyWeight - appState.committedWeight).toFixed(1);
+      appState.pendingWeight = anomalyWeight;
+      appState.pendingFat = '--.-%';
+      appState.pendingDelta = `+${diff} kg`;
+
+      setBleStatus('异常挂起', true);
+      appState.charState = 'anomaly';
+      renderVaultBoy();
+
+      document.getElementById('metric-fat-val').textContent = '--.-%';
+      document.getElementById('fat-sub-note').textContent = '待确认';
+      document.getElementById('metric-delta-val').textContent = `+${diff} kg`;
+      document.getElementById('metric-time-val').textContent = '待确认';
+
+      document.getElementById('tele-anomaly-text').textContent = `骤变 +${diff} kg · 确认写入？`;
+      resetTelemetryBar('anomaly');
+    }
+
+    function resolveAnomaly(confirmWrite) {
+      setBleStatus('待机监听', false);
+      if (confirmWrite) {
+        commitPendingWeight('已人工确认并写入至 Health Sync');
+        enterCelebrate('异常记录已确认写入');
+      } else {
+        cancelPendingWrite();
+      }
+    }
+
+    function resetTelemetryBar(mode) {
+      const bar = document.getElementById('telemetry-bar');
+      const line = document.getElementById('undo-progress-line');
+      document.getElementById('tele-idle').classList.add('hidden');
+      document.getElementById('tele-undo').classList.add('hidden');
+      document.getElementById('tele-anomaly').classList.add('hidden');
+      line.classList.add('hidden');
+      bar.classList.remove('bg-amberHold');
+      bar.classList.add('bg-paper');
+
+      if (mode === 'idle') {
+        document.getElementById('tele-idle').classList.remove('hidden');
+      } else if (mode === 'undo') {
+        document.getElementById('tele-undo').classList.remove('hidden');
+      } else if (mode === 'anomaly') {
+        bar.classList.remove('bg-paper');
+        bar.classList.add('bg-amberHold');
+        document.getElementById('tele-anomaly').classList.remove('hidden');
+      }
+    }
+
+    function setBleStatus(text, isSignal) {
+      const el = document.getElementById('ble-state-text');
+      const icon = document.getElementById('ble-icon');
+      el.textContent = text;
+      if (isSignal) {
+        el.className = 'text-signal';
+        icon.className = 'w-3.5 h-3.5 text-signal';
+      } else if (!appState.isForeground) {
+        el.className = 'text-graphite';
+        icon.className = 'w-3.5 h-3.5 text-graphite';
+      } else {
+        el.className = 'text-ink';
+        icon.className = 'w-3.5 h-3.5 text-ink';
+      }
+    }
+
+    /* =========================================================
+       6. 场景 4：前后台生命周期切换（BLE 省电暂停/恢复）
+    ========================================================== */
+    function toggleLifecycle() {
+      clearAllTimers();
+      appState.isForeground = !appState.isForeground;
+
+      const sub = document.getElementById('sim-bg-sub');
+      const tag = document.getElementById('sim-bg-tag');
+      const hint = document.getElementById('stage-hint');
+
+      if (appState.isForeground) {
+        appState.charState = 'idle';
+        setBleStatus('待机监听', false);
+        setPipelineActive(false);
+        sub.textContent = '当前：前台活跃 · BLE 监听中';
+        tag.textContent = 'FG';
+        tag.className = 'font-mono text-[10px] font-bold px-1.5 py-0.5 bg-ink text-paper';
+        hint.textContent = '点手表或下拉同步';
+        showStatusNote('已返回前台 · BLE 体脂秤监听已恢复');
+      } else {
+        appState.charState = 'paused';
+        setBleStatus('已暂停', false);
+        setPipelineActive(false);
+        sub.textContent = '当前：后台休眠 · BLE 已暂停';
+        tag.textContent = 'BG';
+        tag.className = 'font-mono text-[10px] font-bold px-1.5 py-0.5 bg-hairline text-ink';
+        hint.textContent = '后台休眠 · BLE 已暂停';
+        showStatusNote('应用切入后台 · BLE 扫描已停止省电');
+      }
+      renderVaultBoy();
+    }
+
+    /* =========================================================
+       7. 通用辅助：庆祝态、抽屉、设置、Toast
+    ========================================================== */
+    function enterCelebrate(note) {
+      appState.charState = 'celebrate';
+      renderVaultBoy();
+      showStatusNote(note);
+      celebrateTimer = setTimeout(() => {
+        if (appState.charState === 'celebrate') {
+          appState.charState = 'idle';
+          renderVaultBoy();
+        }
+      }, 2100);
+    }
+
+    function handleScaleBodyClick() {
+      if (appState.charState === 'idle') {
+        toggleDetailDrawer();
+      }
+    }
+
+    function toggleDetailDrawer() {
+      appState.drawerOpen = !appState.drawerOpen;
+      document.getElementById('detail-drawer').classList.toggle('open', appState.drawerOpen);
+      document.getElementById('drawer-chevron').style.transform = appState.drawerOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+    }
+
+    function toggleSettingsPanel() {
+      document.getElementById('settings-overlay').classList.toggle('hidden');
+    }
+
+    function showStatusNote(msg) {
+      const toast = document.getElementById('status-toast');
+      document.getElementById('status-toast-text').textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-3');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-3');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2500);
+    }
+
+    function clearAllTimers() {
+      clearInterval(weighTimer);
+      clearTimeout(phase2Timer);
+      clearInterval(undoInterval);
+      clearTimeout(syncTimer);
+      clearTimeout(celebrateTimer);
+    }
+
+    function getHHMM() {
+      const d = new Date();
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    // 自然眨眼定时
+    setInterval(() => {
+      if (appState.charState === 'idle' && appState.isForeground) {
+        appState.isBlinking = true;
+        renderVaultBoy();
+        setTimeout(() => {
+          appState.isBlinking = false;
+          if (appState.charState === 'idle') renderVaultBoy();
+        }, 150);
+      }
+    }, 4400);
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initVernierRuler();
+      updateWeightDigits(appState.displayWeight);
+      updateRulerPosition(appState.displayWeight);
+      renderVaultBoy();
+      requestAnimationFrame(animationLoop);
+    });
+  </script>
+</body>
+</html>

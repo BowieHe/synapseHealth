@@ -132,6 +132,7 @@ class PersonalApiServiceTest {
                 """
                 {
                   "calendarDate": "2026-03-09",
+                  "restingHeartRate": 54,
                   "startTimestampGMT": "2026-03-08T16:00:00.0",
                   "startTimestampLocal": "2026-03-09T00:00:00.0",
                   "heartRateValueDescriptors": [
@@ -154,6 +155,7 @@ class PersonalApiServiceTest {
         assertEquals(2, dailyHr.samples.size)
         assertEquals(62L, dailyHr.samples[0].bpm)
         assertEquals(58L, dailyHr.samples[1].bpm)
+        assertEquals(54L, dailyHr.restingHeartRate)
         assertEquals(java.time.ZoneOffset.ofHours(8), dailyHr.zoneOffset)
         assertEquals("/wellness-service/wellness/dailyHeartRate?date=2026-03-09", server.takeRequest().path)
     }
@@ -192,7 +194,10 @@ class PersonalApiServiceTest {
                           "timestampGMT": 1773014400000,
                           "date": 1773043200000,
                           "weight": 72500.0,
-                          "bodyFat": 18.4
+                          "bodyFat": 18.4,
+                          "boneMass": 3100.0,
+                          "bodyWater": 58.5,
+                          "muscleMass": 56200.0
                         }
                       ]
                     }
@@ -213,7 +218,77 @@ class PersonalApiServiceTest {
         assertEquals(1, weights.size)
         assertEquals(72500.0, weights[0].weightGrams, 0.01)
         assertEquals(18.4, weights[0].bodyFatPercent!!, 0.01)
+        assertEquals(3100.0, weights[0].boneMassGrams!!, 0.01)
+        assertEquals(58.5, weights[0].bodyWaterPercent!!, 0.01)
+        assertEquals(56200.0, weights[0].muscleMassGrams!!, 0.01)
         assertEquals(java.time.ZoneOffset.ofHours(8), weights[0].zoneOffset)
         assertEquals("/weight-service/weight/range/2026-03-08/2026-03-09?includeAll=true", server.takeRequest().path)
+    }
+
+    @Test
+    fun `reads vo2 max hrv and hydration ranges and tolerates 204 or 404`() {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                [
+                  {
+                    "generic": {"calendarDate": "2026-03-08", "vo2MaxPreciseValue": 48.3, "vo2MaxValue": 48.0, "sport": "RUNNING"},
+                    "cycling": {"calendarDate": "2026-03-08", "vo2MaxValue": 50.0}
+                  }
+                ]
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "hrvSummaries": [
+                    {"calendarDate": "2026-03-08", "lastNightAvg": 64.5},
+                    {"calendarDate": "2026-03-09", "lastNightAvg": null}
+                  ]
+                }
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                [
+                  {"calendarDate": "2026-03-08", "valueInML": 2250.0},
+                  {"calendarDate": "2026-03-09", "valueInML": 0.0}
+                ]
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(404))
+
+        val start = LocalDate.parse("2026-03-08")
+        val end = LocalDate.parse("2026-03-09")
+        val vo2 = service.vo2MaxRange("fake-token", start, end)
+        val hrv = service.hrvRange("fake-token", start, end)
+        val hydration = service.hydrationRange("fake-token", start, end)
+
+        assertEquals(2, vo2.size)
+        assertEquals(48.3, vo2[0].vo2Max, 0.01)
+        assertEquals("RUNNING", vo2[0].sport)
+        assertEquals(50.0, vo2[1].vo2Max, 0.01)
+        assertEquals("CYCLING", vo2[1].sport)
+        assertEquals("/metrics-service/metrics/maxmet/daily/2026-03-08/2026-03-09", server.takeRequest().path)
+
+        assertEquals(1, hrv.size)
+        assertEquals(LocalDate.parse("2026-03-08"), hrv[0].calendarDate)
+        assertEquals(64.5, hrv[0].lastNightAvgMs, 0.01)
+        assertEquals("/hrv-service/hrv/daily/2026-03-08/2026-03-09", server.takeRequest().path)
+
+        assertEquals(1, hydration.size)
+        assertEquals(2250.0, hydration[0].valueInMl, 0.01)
+        assertEquals("/usersummary-service/stats/hydration/daily/2026-03-08/2026-03-09", server.takeRequest().path)
+
+        assertEquals(emptyList<GarminVo2MaxEntry>(), service.vo2MaxRange("fake-token", start, end))
+        assertEquals(emptyList<GarminHrvEntry>(), service.hrvRange("fake-token", start, end))
+        assertEquals(emptyList<GarminHydrationEntry>(), service.hydrationRange("fake-token", start, end))
     }
 }

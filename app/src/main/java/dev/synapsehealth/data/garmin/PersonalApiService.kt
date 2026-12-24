@@ -54,6 +54,7 @@ data class GarminDailyHeartRate(
     val calendarDate: LocalDate,
     val samples: List<GarminHeartRateSample>,
     val zoneOffset: ZoneOffset?,
+    val restingHeartRate: Long? = null,
 )
 
 data class GarminSpO2Sample(val time: Instant, val percentage: Double)
@@ -69,6 +70,25 @@ data class GarminWeightEntry(
     val weightGrams: Double,
     val bodyFatPercent: Double?,
     val zoneOffset: ZoneOffset?,
+    val boneMassGrams: Double? = null,
+    val bodyWaterPercent: Double? = null,
+    val muscleMassGrams: Double? = null,
+)
+
+data class GarminVo2MaxEntry(
+    val calendarDate: LocalDate,
+    val vo2Max: Double,
+    val sport: String?,
+)
+
+data class GarminHrvEntry(
+    val calendarDate: LocalDate,
+    val lastNightAvgMs: Double,
+)
+
+data class GarminHydrationEntry(
+    val calendarDate: LocalDate,
+    val valueInMl: Double,
 )
 
 class PersonalApiException(val statusCode: Int) : Exception("Garmin API returned HTTP $statusCode")
@@ -222,13 +242,14 @@ class PersonalApiService(
             val bpm = (row.opt(bpmIdx) as? Number)?.toLong() ?: continue
             if (bpm in 1L..300L) samples.add(GarminHeartRateSample(time = time, bpm = bpm))
         }
-        if (samples.isEmpty()) return null
+        if (samples.isEmpty() && json.optionalLong("restingHeartRate")?.takeIf { it in 20L..220L } == null) return null
         val gmtStart = parseTimestamp(json.opt("startTimestampGMT"))
         val localStart = parseTimestamp(json.opt("startTimestampLocal"))
         return GarminDailyHeartRate(
             calendarDate = date,
             samples = samples,
             zoneOffset = resolveOffset(gmtStart, localStart),
+            restingHeartRate = json.optionalLong("restingHeartRate")?.takeIf { it in 20L..220L },
         )
     }
 
@@ -292,9 +313,72 @@ class PersonalApiService(
                         weightGrams = weightGrams,
                         bodyFatPercent = metric.optionalDouble("bodyFat")?.takeIf { it in 1.0..99.0 },
                         zoneOffset = resolveOffset(gmtTime, localTime),
+                        boneMassGrams = metric.optionalDouble("boneMass")?.takeIf { it in 100.0..20_000.0 },
+                        bodyWaterPercent = metric.optionalDouble("bodyWater")?.takeIf { it in 1.0..99.0 },
+                        muscleMassGrams = metric.optionalDouble("muscleMass")?.takeIf { it in 1_000.0..200_000.0 },
                     ),
                 )
             }
+        }
+        return results
+    }
+
+    fun vo2MaxRange(token: String, start: LocalDate, endInclusive: LocalDate): List<GarminVo2MaxEntry> {
+        require(!endInclusive.isBefore(start))
+        val response = requestOptional(
+            "/metrics-service/metrics/maxmet/daily/$start/$endInclusive",
+            "Bearer $token",
+        ) ?: return emptyList()
+        val array = JSONArray(response)
+        val results = mutableListOf<GarminVo2MaxEntry>()
+        val categories = listOf("generic" to "RUNNING", "cycling" to "CYCLING", "rowing" to "ROWING")
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            for ((key, defaultSport) in categories) {
+                val dto = item.optJSONObject(key) ?: continue
+                val dateText = dto.optString("calendarDate").trim()
+                val date = runCatching { LocalDate.parse(dateText) }.getOrNull() ?: continue
+                val value = (dto.optionalDouble("vo2MaxPreciseValue") ?: dto.optionalDouble("vo2MaxValue"))
+                    ?.takeIf { it in 10.0..100.0 } ?: continue
+                val sport = dto.optString("sport").trim().ifBlank { defaultSport }
+                results.add(GarminVo2MaxEntry(calendarDate = date, vo2Max = value, sport = sport))
+            }
+        }
+        return results
+    }
+
+    fun hrvRange(token: String, start: LocalDate, endInclusive: LocalDate): List<GarminHrvEntry> {
+        require(!endInclusive.isBefore(start))
+        val response = requestOptional(
+            "/hrv-service/hrv/daily/$start/$endInclusive",
+            "Bearer $token",
+        ) ?: return emptyList()
+        val json = JSONObject(response)
+        val summaries = json.optJSONArray("hrvSummaries") ?: return emptyList()
+        val results = mutableListOf<GarminHrvEntry>()
+        for (i in 0 until summaries.length()) {
+            val item = summaries.optJSONObject(i) ?: continue
+            val date = runCatching { LocalDate.parse(item.optString("calendarDate").trim()) }.getOrNull() ?: continue
+            val avgMs = item.optionalDouble("lastNightAvg")?.takeIf { it in 1.0..200.0 } ?: continue
+            results.add(GarminHrvEntry(calendarDate = date, lastNightAvgMs = avgMs))
+        }
+        return results
+    }
+
+    fun hydrationRange(token: String, start: LocalDate, endInclusive: LocalDate): List<GarminHydrationEntry> {
+        require(!endInclusive.isBefore(start))
+        val response = requestOptional(
+            "/usersummary-service/stats/hydration/daily/$start/$endInclusive",
+            "Bearer $token",
+        ) ?: return emptyList()
+        val array = JSONArray(response)
+        val results = mutableListOf<GarminHydrationEntry>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val date = runCatching { LocalDate.parse(item.optString("calendarDate").trim()) }.getOrNull() ?: continue
+            val ml = (item.optionalDouble("valueInML") ?: item.optionalDouble("totalIntakeInML"))
+                ?.takeIf { it in 1.0..20_000.0 } ?: continue
+            results.add(GarminHydrationEntry(calendarDate = date, valueInMl = ml))
         }
         return results
     }
@@ -361,6 +445,9 @@ class PersonalApiService(
 
     private fun JSONObject.optionalInt(name: String): Int? =
         if (!has(name) || isNull(name)) null else getInt(name)
+
+    private fun JSONObject.optionalLong(name: String): Long? =
+        if (!has(name) || isNull(name)) null else getLong(name)
 
     private fun requestOptional(path: String, authorization: String): String? = try {
         request(path, "GET", authorization).trim().takeIf { it.isNotEmpty() }

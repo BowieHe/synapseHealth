@@ -1,6 +1,9 @@
 name: Release APK
 
 on:
+  push:
+    tags:
+      - "v*"
   release:
     types: [published]
   workflow_dispatch:
@@ -12,6 +15,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-apk:
@@ -34,11 +41,16 @@ jobs:
         id: meta
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
           INPUT_VERSION: ${{ inputs.version_name }}
         run: |
           if [ -n "$RELEASE_TAG" ]; then
             TAG="$RELEASE_TAG"
             VERSION_NAME="${RELEASE_TAG#v}"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+            VERSION_NAME="${REF_NAME#v}"
           elif [ -n "$INPUT_VERSION" ]; then
             TAG="$INPUT_VERSION"
             VERSION_NAME="${INPUT_VERSION#v}"
@@ -83,9 +95,14 @@ jobs:
           name: garmin-health-sync-${{ steps.meta.outputs.tag }}
           path: dist/*
 
-      - name: Attach APK to GitHub Release
-        if: github.event_name == 'release'
+      - name: Publish or update GitHub Release
+        if: github.event_name == 'release' || (github.event_name == 'push' && github.ref_type == 'tag')
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
-        run: gh release upload "$TAG" dist/* --clobber
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$TAG" --generate-notes
+          fi

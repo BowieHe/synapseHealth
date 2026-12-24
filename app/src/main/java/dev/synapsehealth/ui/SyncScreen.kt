@@ -31,10 +31,12 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
@@ -87,16 +89,22 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import dev.synapsehealth.R
 import dev.synapsehealth.data.healthconnect.HealthConnectActivityGateway
+import dev.synapsehealth.data.healthconnect.HealthConnectBodyMeasurementDestination
 import dev.synapsehealth.data.healthconnect.HealthConnectStepsGateway
 import dev.synapsehealth.data.healthconnect.HealthConnectWellnessGateway
 import dev.synapsehealth.data.local.ActivitySyncState
 import dev.synapsehealth.data.local.AppLanguage
 import dev.synapsehealth.data.local.AppLanguageStore
 import dev.synapsehealth.data.local.MAX_SYNC_DAYS
+import dev.synapsehealth.data.local.ScaleMeasurementLedger
+import dev.synapsehealth.data.local.ScaleProfileStore
 import dev.synapsehealth.data.local.StepsSyncState
 import dev.synapsehealth.data.local.WellnessSyncState
 import dev.synapsehealth.domain.StepsSyncRunner
+import dev.synapsehealth.scale.api.BiologicalSex
+import dev.synapsehealth.scale.drivers.MiScaleS400Driver
 import dev.synapsehealth.security.PersonalApiKeyStore
+import java.util.Locale
 import dev.synapsehealth.worker.MAX_DAILY_SYNC_TIMES
 import dev.synapsehealth.worker.StepsSyncScheduler
 import dev.synapsehealth.worker.nextScheduledDateTime
@@ -110,6 +118,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private enum class ScreenRoute { Home, Settings, Scale }
 
 internal enum class SyncAction { EnterKey, Unavailable, PermissionRequired, Sync }
 
@@ -153,12 +163,23 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     val stepsState = remember { StepsSyncState(context) }
     val activityState = remember { ActivitySyncState(context) }
     val wellnessState = remember { WellnessSyncState(context) }
+    val scaleProfileStore = remember { ScaleProfileStore(context) }
+    val scaleLedger = remember { ScaleMeasurementLedger(defaultScaleLedgerFile(context)) }
     val zone = remember { ZoneId.systemDefault() }
     val today = remember { LocalDate.now(zone) }
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
     val shortDateTimeFormatter = remember { DateTimeFormatter.ofPattern("MM-dd HH:mm") }
 
-    var showSettings by remember { mutableStateOf(false) }
+    var route by remember { mutableStateOf(ScreenRoute.Home) }
+    var scaleProfile by remember { mutableStateOf(scaleProfileStore.readProfile()) }
+    var rememberedScale by remember { mutableStateOf(scaleProfileStore.readRememberedDevice()) }
+    var s400BindKey by remember { mutableStateOf(scaleProfileStore.readDriverConfig().bindKeyHex) }
+    var latestScaleRecord by remember { mutableStateOf(scaleLedger.list().firstOrNull()) }
+    var showScaleProfileDialog by remember { mutableStateOf(false) }
+    var showS400KeyDialog by remember { mutableStateOf(false) }
+    var s400KeyInput by remember { mutableStateOf("") }
+    var s400KeyError by remember { mutableStateOf<String?>(null) }
+
     var dateRange by remember { mutableStateOf(activityState.readDateRange(today)) }
     var latestRecord by remember { mutableStateOf(activityState.readLatestRecord()) }
     var recordExpanded by remember { mutableStateOf(false) }
@@ -188,19 +209,24 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     var message by remember { mutableStateOf<String?>(null) }
     var isErrorMessage by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = showSettings) {
-        showSettings = false
+    BackHandler(enabled = route != ScreenRoute.Home) {
+        route = ScreenRoute.Home
+        scaleProfile = scaleProfileStore.readProfile()
+        rememberedScale = scaleProfileStore.readRememberedDevice()
+        latestScaleRecord = scaleLedger.list().firstOrNull()
     }
 
     val requiredPermissions = remember {
         setOf(HealthConnectStepsGateway.WRITE_PERMISSION) +
             HealthConnectActivityGateway.REQUIRED_WRITE_PERMISSIONS +
-            HealthConnectWellnessGateway.WRITE_PERMISSIONS
+            HealthConnectWellnessGateway.WRITE_PERMISSIONS +
+            HealthConnectBodyMeasurementDestination.WRITE_PERMISSIONS
     }
     val requestPermissions = remember {
         setOf(HealthConnectStepsGateway.WRITE_PERMISSION) +
             HealthConnectActivityGateway.ALL_WRITE_PERMISSIONS +
-            HealthConnectWellnessGateway.WRITE_PERMISSIONS
+            HealthConnectWellnessGateway.WRITE_PERMISSIONS +
+            HealthConnectBodyMeasurementDestination.WRITE_PERMISSIONS
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
@@ -238,6 +264,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                             .permissionController.getGrantedPermissions().containsAll(requiredPermissions)
                         lastSuccess = stepsState.lastSuccess()
                         latestRecord = activityState.readLatestRecord()
+                        latestScaleRecord = scaleLedger.list().firstOrNull()
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
                         available = false
@@ -475,6 +502,57 @@ fun SyncScreen(privacyOnly: Boolean = false) {
         )
     }
 
+    if (showScaleProfileDialog) {
+        ScaleProfileDialog(
+            initial = scaleProfile,
+            onDismiss = { showScaleProfileDialog = false },
+            onSave = { saved ->
+                scaleProfileStore.saveProfile(saved)
+                scaleProfile = saved
+                showScaleProfileDialog = false
+            },
+        )
+    }
+
+    if (showS400KeyDialog) {
+        AlertDialog(
+            containerColor = FlexokiColors.Paper,
+            onDismissRequest = { showS400KeyDialog = false },
+            title = { Text(stringResource(R.string.dialog_s400_key_title), fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.dialog_s400_key_hint), color = FlexokiColors.Muted, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = s400KeyInput,
+                        onValueChange = { raw ->
+                            s400KeyInput = raw.filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }.lowercase().take(32)
+                            s400KeyError = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.dialog_s400_key_label)) },
+                        singleLine = true,
+                    )
+                    s400KeyError?.let { Text(it, color = FlexokiColors.Red, fontSize = 12.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val trimmed = s400KeyInput.trim()
+                    if (trimmed.isNotEmpty() && !MiScaleS400Driver.isValidBindKey(trimmed)) {
+                        s400KeyError = context.getString(R.string.dialog_s400_key_error)
+                    } else {
+                        scaleProfileStore.saveS400BindKey(trimmed.takeIf { it.isNotEmpty() })
+                        s400BindKey = trimmed.takeIf { it.isNotEmpty() }
+                        showS400KeyDialog = false
+                    }
+                }) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showS400KeyDialog = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+
     val nowZoned = ZonedDateTime.now(zone)
     val homeHeadline = when {
         !hasKey && keyLoaded -> stringResource(R.string.home_headline_connect)
@@ -511,11 +589,22 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     Scaffold(
         containerColor = FlexokiColors.Paper,
         topBar = {
-            if (showSettings) {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.settings_title), fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            when (route) {
+                ScreenRoute.Settings, ScreenRoute.Scale -> TopAppBar(
+                    title = {
+                        Text(
+                            stringResource(if (route == ScreenRoute.Settings) R.string.settings_title else R.string.scale_title),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                        )
+                    },
                     navigationIcon = {
-                        IconButton(onClick = { showSettings = false }) {
+                        IconButton(onClick = {
+                            route = ScreenRoute.Home
+                            scaleProfile = scaleProfileStore.readProfile()
+                            rememberedScale = scaleProfileStore.readRememberedDevice()
+                            latestScaleRecord = scaleLedger.list().firstOrNull()
+                        }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.cd_back),
@@ -529,11 +618,11 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                         titleContentColor = FlexokiColors.Ink,
                     ),
                 )
-            } else {
-                TopAppBar(
+
+                ScreenRoute.Home -> TopAppBar(
                     title = {},
                     actions = {
-                        IconButton(onClick = { showSettings = true }) {
+                        IconButton(onClick = { route = ScreenRoute.Settings }) {
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
                                 contentDescription = stringResource(R.string.cd_settings),
@@ -549,7 +638,22 @@ fun SyncScreen(privacyOnly: Boolean = false) {
             }
         },
     ) { innerPadding ->
-        if (showSettings) {
+        when (route) {
+            ScreenRoute.Scale -> ScaleWeighInContent(
+                modifier = Modifier.padding(innerPadding),
+                profileStore = scaleProfileStore,
+                ledger = scaleLedger,
+                healthConnectAvailable = available,
+                onRequestHealthPermissions = { permissionLauncher.launch(requestPermissions) },
+                onOpenSettingsForBindKey = {
+                    s400KeyInput = s400BindKey.orEmpty()
+                    s400KeyError = null
+                    route = ScreenRoute.Settings
+                    showS400KeyDialog = true
+                },
+            )
+
+            ScreenRoute.Settings -> {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -766,8 +870,84 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                         }
                     },
                 )
+                HorizontalDivider(color = FlexokiColors.UiLine)
+
+                ListItem(
+                    colors = listItemColors,
+                    headlineContent = { Text(stringResource(R.string.setting_scale_profile_title), fontWeight = FontWeight.SemiBold) },
+                    supportingContent = {
+                        val p = scaleProfile
+                        if (p != null) {
+                            val sexLabel = stringResource(if (p.sex == BiologicalSex.MALE) R.string.sex_male else R.string.sex_female)
+                            Text(stringResource(R.string.setting_scale_profile_value, p.heightCm, p.birthYear, sexLabel))
+                        } else {
+                            Text(stringResource(R.string.setting_scale_profile_missing))
+                        }
+                    },
+                    trailingContent = {
+                        IconButton(onClick = { showScaleProfileDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = stringResource(R.string.cd_edit_scale_profile),
+                                tint = FlexokiColors.Cyan,
+                            )
+                        }
+                    },
+                )
+                HorizontalDivider(color = FlexokiColors.UiLine)
+
+                ListItem(
+                    colors = listItemColors,
+                    headlineContent = { Text(stringResource(R.string.setting_scale_device_title), fontWeight = FontWeight.SemiBold) },
+                    supportingContent = {
+                        val d = rememberedScale
+                        Text(if (d != null) "${d.name} (${d.macAddress})" else stringResource(R.string.setting_scale_device_none))
+                    },
+                    trailingContent = {
+                        if (rememberedScale != null) {
+                            IconButton(onClick = {
+                                scaleProfileStore.clearRememberedDevice()
+                                rememberedScale = null
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = stringResource(R.string.cd_forget_scale),
+                                    tint = FlexokiColors.Red,
+                                )
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(color = FlexokiColors.UiLine)
+
+                ListItem(
+                    colors = listItemColors,
+                    headlineContent = { Text(stringResource(R.string.setting_s400_key_title), fontWeight = FontWeight.SemiBold) },
+                    supportingContent = {
+                        Text(
+                            stringResource(
+                                if (s400BindKey != null) R.string.setting_s400_key_saved else R.string.setting_s400_key_empty,
+                            ),
+                        )
+                    },
+                    trailingContent = {
+                        IconButton(onClick = {
+                            s400KeyInput = s400BindKey.orEmpty()
+                            s400KeyError = null
+                            showS400KeyDialog = true
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = stringResource(R.string.setting_s400_key_title),
+                                tint = FlexokiColors.Cyan,
+                            )
+                        }
+                    },
+                )
             }
-        } else {
+            }
+
+            ScreenRoute.Home -> {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -859,6 +1039,62 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                     }
                 }
 
+                // Body Scale card
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { route = ScreenRoute.Scale },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = FlexokiColors.GreenSoft),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(FlexokiColors.Green))
+                                Text(
+                                    text = stringResource(R.string.scale_card_title),
+                                    color = FlexokiColors.Green,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                )
+                            }
+                            val scaleSummary = latestScaleRecord?.measurement?.let { m ->
+                                val timeStr = shortDateTimeFormatter.format(m.measuredAt.atZone(zone))
+                                buildString {
+                                    append(String.format(Locale.US, "%.2f kg", m.weightKg))
+                                    m.bodyFatPercent?.let { append(String.format(Locale.US, " · %.1f%%", it)) }
+                                    append(" · $timeStr")
+                                }
+                            } ?: stringResource(R.string.scale_card_empty_hint)
+                            Text(
+                                text = scaleSummary,
+                                color = FlexokiColors.Ink,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 15.sp,
+                            )
+                        }
+                        FilledIconButton(
+                            onClick = { route = ScreenRoute.Scale },
+                            modifier = Modifier.size(48.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = FlexokiColors.Green,
+                                contentColor = Color.White,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.cd_open_scale),
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                }
+
                 latestRecord?.let { record ->
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(stringResource(R.string.section_latest_sync), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = FlexokiColors.Ink)
@@ -902,6 +1138,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                         }
                     }
                 }
+            }
             }
         }
     }

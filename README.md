@@ -5,11 +5,11 @@
 <h1>SynapseHealth</h1>
 
 [![Android](https://img.shields.io/badge/Android-12%2B%20(API%2031%2B)-66800B?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/)
-[![Kotlin](https://img.shields.io/badge/Kotlin-1.9%20%2F%20Compose-24837B?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.1%20%2F%20Compose-24837B?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Health Connect](https://img.shields.io/badge/Health%20Connect-1.1.0-205EA6?style=flat-square&logo=google&logoColor=white)](https://developer.android.com/health-and-fitness/health-connect)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-313D07?style=flat-square)](LICENSE)
 
-**A lightweight, serverless, local-first Android health bridge syncing Garmin Connect & BLE body scales into Android Health Connect & Samsung Health.**
+**A lightweight, serverless, local-first Android health bridge syncing Garmin Connect & modular Bluetooth body scales into Android Health Connect & Samsung Health.**
 
 </div>
 
@@ -17,120 +17,59 @@
 
 ## 📑 Features
 
-Pulls personal workouts and daily health metrics from the official **Garmin Connect Personal API** and writes compatible records directly into **Android Health Connect**, so **Samsung Health** and other authorized health apps can read them seamlessly. All keys and health data stay strictly on-device—no third-party backend involved.
+SynapseHealth brings personal health data from multiple sources directly into **Android Health Connect** (so **Samsung Health** and any other authorized Health Connect app can read them seamlessly). All keys, scale readings, and body composition metrics stay strictly on-device—zero third-party backend involved.
 
-- **🏃 Full Workout & FIT Sync**: Syncs exercise sessions, total calories burned (`TotalCaloriesBurnedRecord`), distance, heart rate curves, speed/pace curves, power curves, and outdoor GPS routes with accurate local timezone offsets.
-- **🌙 Sleep & Daily Wellness**: Syncs overnight sleep & naps, continuous daily/overnight heart rate (automatically skipping off-wrist gaps), SpO2, weight & body fat (grams → kilograms), and daily steps.
-- **🔋 Low-Power Scheduled Sync**: Configurable single or multiple daily sync times (defaults to `10:00`, ideal for syncing last night's sleep after waking up). **Zero background resident services** outside sync windows, low-battery safe, 30-minute dedup guard, and fingerprint-based FIT skip for unchanged workouts.
-- **🔒 On-Device Privacy**: Garmin Personal API Key is encrypted via Android Keystore + AES-256-GCM with cloud backups disabled; talks only to Garmin's official API.
-- **🎨 Native Material 3 & Multi-Language**: Flexoki Green adaptive & monochrome launcher icon, edge-to-edge light status bar, iconified Settings page, and in-app language switching (**English**, **简体中文**, **日本語**, or Follow System).
-
-<details>
-<summary>📋 Supported Health Data & Exercise Type Mappings (Click to expand)</summary>
-
-### Health Data Mapping
-
-| Metric | Health Connect Record | Samsung Health Read | Notes |
-| --- | --- | :---: | --- |
-| Workout Session | `ExerciseSessionRecord` | ✅ | Accurate local timezone offset & stable idempotent ID |
-| Workout Calories | `TotalCaloriesBurnedRecord` | ✅ | Matches Samsung Health's exercise calorie type |
-| Workout Distance | `DistanceRecord` | ✅ | From Garmin activity summary |
-| Heart Rate (Workout & Daily) | `HeartRateRecord` | ✅ | Per-second FIT curve for workouts; `dailyHeartRate` for all-day/overnight |
-| Speed / Pace | `SpeedRecord` | ✅ | From FIT `enhancedSpeed` / `speed` |
-| Power | `PowerRecord` | ✅ | From FIT `power` |
-| GPS Route | `ExerciseRoute` | — | Extracted automatically from FIT coordinates for outdoor workouts |
-| Sleep & Naps | `SleepSessionRecord` | ✅ | Main night sleep + naps + stage duration summary note |
-| Blood Oxygen (SpO2) | `OxygenSaturationRecord` | ✅ | Hourly averages with fallback to single readings |
-| Weight & Body Fat | `WeightRecord` / `BodyFatRecord` | ✅ | Automatically converts Garmin grams → kilograms |
-| Daily Steps | `StepsRecord` | ❌ (Samsung Health omits `READ_STEPS`) | Available in Health Connect for other apps |
-
-### Mapped Exercise Types
-
-- **Running**: Outdoor run, trail run, track run → `RUNNING`; treadmill / indoor run → `RUNNING_TREADMILL`
-- **Gym & Indoor**: Elliptical → `ELLIPTICAL`; strength training → `WEIGHTLIFTING` (maps to Samsung Health "Weight machines"); indoor rowing → `ROWING_MACHINE`; stair climbing → `STAIR_CLIMBING_MACHINE`
-- **Cycling & Swimming**: Outdoor cycling (road, MTB, gravel, etc.) → `BIKING`; indoor cycling → `BIKING_STATIONARY`; pool swimming → `SWIMMING_POOL`; open-water swimming → `SWIMMING_OPEN_WATER`
-- **Racquet, Team & Outdoor**: Badminton, tennis, table tennis, squash, basketball, soccer, volleyball, golf, walking, hiking, rowing, paddling, yoga, pilates, HIIT/cardio, boxing, rock climbing, skiing, snowboarding, skating
-
-</details>
+- **🏃 Full Garmin Connect Sync**: Pulls workouts & FIT details (`ExerciseSessionRecord`, `TotalCaloriesBurnedRecord`, `ActiveCaloriesBurnedRecord`, `DistanceRecord`, `ElevationGainedRecord`, `HeartRateRecord`, `SpeedRecord`, `PowerRecord`, `StepsCadenceRecord`, `CyclingPedalingCadenceRecord`, `ExerciseRoute`) plus sleep & naps, daily heart rate, **resting heart rate**, **HRV (RMSSD)**, **VO2 Max**, SpO2, **hydration**, body composition, and daily steps with accurate local timezone offsets.
+- **⚖️ Modular BLE Body Scale Library (`:scale`)**: Self-contained Gradle module (`dev.synapsehealth.scale`) with a pluggable `ScaleDriver` / `ScaleDriverRegistry` architecture supporting both **BLE GATT** and **BLE Broadcast** scales—zero background BLE services:
+  - **Alibaba Ant Afu × Welland A1** (`AFU-WL-TZ-A1`, BLE GATT `0xFFB0`, real `D6` impedance, ignores `D8` history so shared scales never disturb another phone's records)
+  - **Alibaba Ant Afu × Boohee B1** (`AFU-BH-TZ-B1`, BLE GATT `0xFC50`)
+  - **Xiaomi Mi Scale 1 / 2 & Body Composition Scale 2** (`MI_SCALE` / `MIBFS` / `MIBCS`, unencrypted `0x181D` / `0x181B` broadcast)
+  - **Xiaomi Body Composition Scale S400** (`0x181B` AES-CCM encrypted broadcast with optional 32-hex Bind Key)
+- **🗂️ 30-Day Lossless Local Scale Ledger**: Saves raw impedance (Ω), profile snapshot, full derived metrics (BMI, body fat %, BMR, lean mass, body water, bone mass, visceral fat, protein %, skeletal muscle %), and Health Connect sync status with automatic 30-day rolling pruning, one-tap retry, and SAF JSON export.
+- **🔋 Low-Power Scheduled Garmin Sync**: Configurable daily sync times (defaults to `10:00`), zero background resident services, low-battery safe.
+- **🎨 Native Material 3 & Multi-Language**: Flexoki Green theme, iconified controls, and in-app language switching (**English**, **简体中文**, **繁體中文**, **日本語**, or Follow System).
 
 ---
 
-## 🥣 Quick Start
+## 🧩 Architecture
 
-### 1. Install
+```text
+SynapseHealth/
+├── scale/   # Modular BLE scale library (:scale, dev.synapsehealth.scale)
+│   ├── api/       ScaleDriver, GattScaleDriver, BroadcastScaleDriver, ScaleDriverRegistry
+│   ├── bia/       BodyCompositionCalculator (pure Kotlin, JVM-tested)
+│   ├── ble/       ScaleBleController (Android 12+ on-demand GATT + Broadcast)
+│   └── drivers/   AfuA1Driver, AfuB1Driver, MiScaleDriver, MiScaleS400Driver
+└── app/     # Android app (:app, dev.synapsehealth)
+    ├── data/garmin/          Garmin Connect Personal API + FIT parser
+    ├── data/healthconnect/   Full Health Connect gateways & BodyMeasurementDestination
+    ├── data/local/           30-day ScaleMeasurementLedger & sync state stores
+    └── ui/                   Material 3 + Flexoki Compose screens
+```
 
-Download the latest APK from [Releases](https://github.com/BowieHe/garmin-health-sync/releases/latest) and install it on your Android device (Android 9.0+ with Health Connect; built-in on Android 14+).
-
-### 2. Create a Garmin Personal API Key
-
-1. Sign in to [Garmin Connect Personal API Token](https://connect.garmin.com/app/settings/personalApiToken) (International).
-2. Generate a Personal API Key (shown only once—store it safely and never commit it to Git).
-3. Open **Garmin Health Sync**, tap **⚙️ Settings → Garmin Connect** (or tap the sync icon on the home screen), and save your key.
-
-### 3. Grant Health Connect & Samsung Health Permissions
-
-1. In **Settings → Health Connect**, tap the **🔒 permission icon** to grant all write permissions (turns into a cyan checkmark once granted).
-2. Open **Samsung Health → Settings → Health Connect → App permissions → Samsung Health** and enable **Allowed to read** for:
-   - **Exercise, Total calories burned, Distance, Heart rate, Speed, Power**
-   - **Sleep, Blood oxygen, Weight, Body fat**
-3. **Samsung Health Checklist** (if records appear in Health Connect but not in Samsung Health):
-   - Turn on **Samsung Health → Settings → Sync with Samsung Cloud**;
-   - Turn on **Samsung Health → Settings → Consent to the processing of health and wellness data**;
-   - Open Samsung Health and pull down to refresh (Samsung Health only reads Health Connect in the foreground and within the platform's **30-day** history window, so this app syncs up to the last 30 days).
-
-### 4. Manual & Scheduled Sync
-
-- **Manual Sync**: Tap the **↻ icon** on the Home card. Tap **Latest Sync** below it to expand or collapse the full per-category breakdown.
-- **Daily Auto Sync**: Open **⚙️ Settings**, enable **Daily Auto Sync**, and customize **Daily Sync Times** (defaults to `10:00` for overnight sleep). Tap any time chip to edit it in place, or tap **`+`** to add up to 4 daily times.
-- **Language**: Switch between **Follow system**, **English**, **简体中文**, and **日本語** anytime under **⚙️ Settings → Language**.
+Adding a new scale requires adding only a single driver file under `scale/src/main/java/dev/synapsehealth/scale/drivers/`, registering it in `ScaleDriverRegistry.defaultRegistry()`, and adding its unit tests.
 
 ---
 
-## 🛠️ Build & GitHub Release
+## 🛠️ Build & Verification
 
-Requires **JDK 21** and **Android SDK 36** (Java 17 bytecode target):
+Requires **JDK 21** and **Android SDK 36** (Android 12+ / `minSdk = 31`):
 
 ```bash
-# Run unit tests + build Debug APK
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+# Run all unit tests (:scale + :app) and build Debug APK
+./gradlew :scale:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug
 
-# Build R8-minified Release APK (~2.6 MB)
+# Build R8-minified Release APK
 ./gradlew :app:assembleRelease
 ```
 
-Pushing a `v*` tag triggers `.github/workflows/release.yml`, which runs all unit tests, builds the APK, generates `SHA256SUMS.txt` and release notes automatically, and publishes the GitHub Release.
-
-<details>
-<summary>🔑 Configuring Release Signing Secrets (Recommended for seamless upgrades)</summary>
-
-1. Generate a free self-signed keystore locally (keep the file and password private; never commit `.jks` files to Git):
-
-```bash
-keytool -genkeypair -v \
-  -keystore ~/garmin-health-sync-release.jks \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -alias garmin-sync \
-  -dname "CN=Garmin Health Sync, O=Personal, C=US" \
-  -storepass 'YOUR_STRONG_PASSWORD' \
-  -keypass 'YOUR_STRONG_PASSWORD'
-
-base64 -w 0 ~/garmin-health-sync-release.jks
-```
-
-2. Add these 4 repository secrets under **Settings → Secrets and variables → Actions**:
-   - `ANDROID_KEYSTORE_BASE64`
-   - `ANDROID_KEYSTORE_PASSWORD`
-   - `ANDROID_KEY_ALIAS`
-   - `ANDROID_KEY_PASSWORD`
-
-When signing secrets are not set, the workflow automatically falls back to building an installable Debug APK.
-
-</details>
-
 ---
 
-## 💡 Credits
+## 📜 License & Credits
+
+Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE).
 
 - [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/)
 - [Android Health Connect](https://developer.android.com/health-and-fitness/health-connect)
+- [openScale](https://github.com/oliexdev/openScale) (GPL-3.0) — community scale protocol & AFU BIA formula references
 - [Flexoki](https://github.com/kepano/flexoki) color palette by Steph Ango

@@ -22,8 +22,8 @@
 
     <!-- Privacy rationale -->
     <string name="privacy_title">プライバシーと健康データ</string>
-    <string name="privacy_body_1">Garmin キーはこの端末に暗号化して保存され、Garmin のみに送信されます。本アプリは直近 30 日間のワークアウト（カロリー、心拍数、速度、パワー、GPSルート）および睡眠、心拍数、血中酸素（SpO2）、体重、歩数を取得して Health Connect に書き込みます。他のサーバーへは一切送信しません。</string>
-    <string name="privacy_body_2">Health Connect で書き込み権限をいつでも取り消すことができ、Garmin Connect 側で API キーを無効化することもできます。</string>
+    <string name="privacy_body_1">Garmin キーおよび体組成計プロフィールはこの端末にローカル保存されます。SynapseHealth は直近 30 日間の Garmin データと Bluetooth 体組成計の測定値を読み取り、Health Connect に書き込みます。第三者サーバーへは一切送信しません。</string>
+    <string name="privacy_body_2">Health Connect で書き込み権限をいつでも取り消し、ローカル測定履歴の削除や Garmin API キーの無効化が可能です。</string>
 
     <!-- Home screen -->
     <string name="home_headline_connect">Garmin 未接続</string>
@@ -115,4 +115,59 @@
     <string name="error_network">ネットワークエラーが発生しました。後ほどお試しください。</string>
     <string name="error_permission_revoked">Health Connect の権限が取り消されました。再許可してください。</string>
     <string name="error_generic">同期が完了しませんでした。接続と権限を確認してください。</string>
+
+    <!-- Body scale -->
+    <string name="scale_title">Bluetooth 体組成計</string>
+    <string name="scale_card_title">Bluetooth 体組成計</string>
+    <string name="scale_card_empty_hint">タップして測定（Welland A1 / Boohee B1 / Xiaomi 対応）</string>
+    <string name="cd_open_scale">体組成計画面を開く</string>
+    <string name="cd_start_weigh_in">測定開始</string>
+    <string name="cd_stop_weigh_in">測定停止</string>
+    <string name="cd_retry_scale_sync">Health Connect へ再同期</string>
+    <string name="cd_edit_scale_profile">プロフィールを編集</string>
+    <string name="cd_export_scale_json">30 日分の JSON をエクスポート</string>
+    <string name="cd_delete_scale_record">測定記録を削除</string>
+    <string name="cd_forget_scale">記憶済みの体組成計を削除</string>
+
+    <string name="scale_status_idle">準備完了</string>
+    <string name="scale_status_scanning">体組成計を待機中…</string>
+    <string name="scale_status_connected">接続済み</string>
+    <string name="scale_status_weighing">体重を測定中…</string>
+    <string name="scale_status_body_fat">体脂肪を測定中…</string>
+    <string name="scale_status_saved">保存しました</string>
+    <string name="scale_idle_hint">開始ボタンをタップしてから裸足で乗ってください</string>
+    <string name="scale_scanning_hint">体組成計に乗って起動してください…</string>
+    <string name="scale_connected_hint">%1$s に接続済み · 裸足で乗ってください</string>
+    <string name="scale_keep_standing_hint">体重確定 · 体脂肪測定のため約 6 秒そのまま静止してください</string>
+    <string name="scale_saved_and_synced">ローカル保存（30日）＆ Health Connect 同期済み</string>
+    <string name="scale_saved_local_only">ローカル保存済み（30日）· 更新アイコンで再同期できます</string>
+    <string name="scale_history_title">直近 30 日間の測定</string>
+    <string name="scale_history_empty">直近 30 日間の測定記録はありません。</string>
+    <string name="scale_msg_exported">30 日分の JSON をエクスポートしました。</string>
+    <string name="scale_msg_retried">%1$d 件の記録を Health Connect に同期しました。</string>
+    <string name="scale_error_ble_permission">体組成計のスキャンには Bluetooth と位置情報の権限が必要です。</string>
+    <string name="scale_error_bind_key_required">Xiaomi S400 には設定で 32 桁の Bind Key が必要です。</string>
+    <string name="scale_error_save_failed">測定記録の保存に失敗しました。</string>
+    <string name="scale_error_sync_failed">Health Connect への同期に失敗しました。ローカルに保存済みです。</string>
+    <string name="scale_error_export_failed">JSON のエクスポートに失敗しました。</string>
+
+    <string name="setting_scale_profile_title">体組成計プロフィール</string>
+    <string name="setting_scale_profile_value">%1$d cm · %2$d 年 · %3$s</string>
+    <string name="setting_scale_profile_missing">体脂肪率計算のため身長・生年・性別を設定してください</string>
+    <string name="setting_scale_device_title">記憶済みの体組成計</string>
+    <string name="setting_scale_device_none">まだ登録されていません</string>
+    <string name="setting_s400_key_title">Xiaomi S400 Bind Key</string>
+    <string name="setting_s400_key_saved">32 桁のキーを保存済み</string>
+    <string name="setting_s400_key_empty">任意 · 暗号化対応 Xiaomi S400 のみ必要</string>
+    <string name="dialog_scale_profile_title">体組成計プロフィール</string>
+    <string name="dialog_scale_profile_hint">BIA 体脂肪率推定のため端末内にのみ保存されます。</string>
+    <string name="dialog_scale_height_label">身長 (cm)</string>
+    <string name="dialog_scale_birth_year_label">生まれ年（例: 1995）</string>
+    <string name="dialog_scale_profile_error">正しい身長（90–240 cm）と生まれ年を入力してください。</string>
+    <string name="dialog_s400_key_title">Xiaomi S400 Bind Key</string>
+    <string name="dialog_s400_key_hint">32 桁の 16 進キーを入力してください（空欄で削除）。</string>
+    <string name="dialog_s400_key_label">Bind Key（32 桁の 16 進）</string>
+    <string name="dialog_s400_key_error">空欄または 32 桁の 16 進文字を入力してください。</string>
+    <string name="sex_male">男性</string>
+    <string name="sex_female">女性</string>
 </resources>

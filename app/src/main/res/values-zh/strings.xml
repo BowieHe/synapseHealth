@@ -22,8 +22,8 @@
 
     <!-- Privacy rationale -->
     <string name="privacy_title">隐私与健康数据</string>
-    <string name="privacy_body_1">Garmin 密钥加密保存在此设备上，只发送给 Garmin。应用读取 Garmin 最近 30 天内的运动记录（含卡路里、心率、速度、功率及 GPS 轨迹）以及睡眠、日常心率、血氧、体重和步数并写入 Health Connect，数据不会发送到其他服务器。</string>
-    <string name="privacy_body_2">您可以在 Health Connect 中撤销写入权限，也可以在 Garmin Connect 中撤销密钥。</string>
+    <string name="privacy_body_1">Garmin 密钥与体脂秤资料均仅保存在本设备上。SynapseHealth 读取最近 30 天内的 Garmin 运动与健康指标，以及按需连接的蓝牙体脂秤数据，并写入 Health Connect，不会发送到任何第三方服务器。</string>
+    <string name="privacy_body_2">您随时可以在 Health Connect 中撤销写入权限、删除本地称重记录或在 Garmin Connect 中撤销密钥。</string>
 
     <!-- Home screen -->
     <string name="home_headline_connect">尚未连接 Garmin</string>
@@ -115,4 +115,59 @@
     <string name="error_network">网络连接失败，请稍后重试。</string>
     <string name="error_permission_revoked">Health Connect 权限已撤销，请重新授权。</string>
     <string name="error_generic">同步未完成，请检查连接和授权后重试。</string>
+
+    <!-- Body scale -->
+    <string name="scale_title">蓝牙体脂秤</string>
+    <string name="scale_card_title">蓝牙体脂秤</string>
+    <string name="scale_card_empty_hint">点击开始称重（支持沃莱 A1 / 薄荷 B1 / 小米系列）</string>
+    <string name="cd_open_scale">打开体脂秤称重</string>
+    <string name="cd_start_weigh_in">开始称重</string>
+    <string name="cd_stop_weigh_in">停止称重</string>
+    <string name="cd_retry_scale_sync">补同步到 Health Connect</string>
+    <string name="cd_edit_scale_profile">编辑个人身体资料</string>
+    <string name="cd_export_scale_json">导出 30 天称重 JSON</string>
+    <string name="cd_delete_scale_record">删除该条记录</string>
+    <string name="cd_forget_scale">忘记已记住的体脂秤</string>
+
+    <string name="scale_status_idle">准备就绪</string>
+    <string name="scale_status_scanning">等待上秤…</string>
+    <string name="scale_status_connected">已连接</string>
+    <string name="scale_status_weighing">正在称重…</string>
+    <string name="scale_status_body_fat">正在测体脂…</string>
+    <string name="scale_status_saved">已保存</string>
+    <string name="scale_idle_hint">点击右侧开始按钮，然后光脚站上体脂秤</string>
+    <string name="scale_scanning_hint">请踩亮体脂秤并保持站立…</string>
+    <string name="scale_connected_hint">已连接 %1$s · 请光脚站上体脂秤</string>
+    <string name="scale_keep_standing_hint">体重已锁定 · 请继续光脚站立约 6 秒测体脂</string>
+    <string name="scale_saved_and_synced">已保留至本地（30天）并同步到 Health Connect</string>
+    <string name="scale_saved_local_only">已保存在本地（30天）· 点击刷新图标补同步</string>
+    <string name="scale_history_title">最近 30 天称重</string>
+    <string name="scale_history_empty">最近 30 天暂无体脂秤记录。</string>
+    <string name="scale_msg_exported">已导出 30 天称重 JSON。</string>
+    <string name="scale_msg_retried">已补同步 %1$d 条记录到 Health Connect。</string>
+    <string name="scale_error_ble_permission">需要蓝牙与位置权限才能扫描体脂秤广播。</string>
+    <string name="scale_error_bind_key_required">小米 S400 需在设置中填写 32 位 Bind Key。</string>
+    <string name="scale_error_save_failed">保存称重记录失败。</string>
+    <string name="scale_error_sync_failed">写入 Health Connect 失败，记录已保存在本地可重试。</string>
+    <string name="scale_error_export_failed">导出 JSON 失败。</string>
+
+    <string name="setting_scale_profile_title">体脂秤个人资料</string>
+    <string name="setting_scale_profile_value">%1$d cm · %2$d 年 · %3$s</string>
+    <string name="setting_scale_profile_missing">请填写身高、出生年份和性别以计算体脂率</string>
+    <string name="setting_scale_device_title">已记住的体脂秤</string>
+    <string name="setting_scale_device_none">尚未记住设备</string>
+    <string name="setting_s400_key_title">小米 S400 Bind Key</string>
+    <string name="setting_s400_key_saved">已保存 32 位密钥</string>
+    <string name="setting_s400_key_empty">可选 · 仅加密版小米 S400 需要</string>
+    <string name="dialog_scale_profile_title">体脂秤个人资料</string>
+    <string name="dialog_scale_profile_hint">仅保存在本机，用于本地 BIA 阻抗计算体脂率。</string>
+    <string name="dialog_scale_height_label">身高 (cm)</string>
+    <string name="dialog_scale_birth_year_label">出生年份（如 1995）</string>
+    <string name="dialog_scale_profile_error">请输入有效的身高（90–240 cm）和出生年份。</string>
+    <string name="dialog_s400_key_title">小米 S400 Bind Key</string>
+    <string name="dialog_s400_key_hint">输入 32 位十六进制密钥；留空保存即清除。</string>
+    <string name="dialog_s400_key_label">Bind Key（32 位十六进制）</string>
+    <string name="dialog_s400_key_error">请留空或输入完整的 32 位十六进制字符。</string>
+    <string name="sex_male">男</string>
+    <string name="sex_female">女</string>
 </resources>

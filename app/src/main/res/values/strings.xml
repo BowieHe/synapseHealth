@@ -22,8 +22,8 @@
 
     <!-- Privacy rationale -->
     <string name="privacy_title">Privacy &amp; Health Data</string>
-    <string name="privacy_body_1">Your Garmin key is encrypted on this device and sent only to Garmin. The app reads up to 30 days of Garmin workouts (calories, heart rate, speed, power, GPS route) plus sleep, daily heart rate, SpO2, weight, and steps, and writes them to Health Connect. No data is sent to other servers.</string>
-    <string name="privacy_body_2">You can revoke write permissions in Health Connect or revoke the API key in Garmin Connect at any time.</string>
+    <string name="privacy_body_1">Your Garmin key and body-scale profile stay encrypted/local on this device. SynapseHealth reads up to 30 days of Garmin workouts and wellness data plus on-demand Bluetooth scale measurements, and writes standard health records to Health Connect. No data is sent to third-party servers.</string>
+    <string name="privacy_body_2">You can revoke write permissions in Health Connect, delete local scale records, or revoke your Garmin API key at any time.</string>
 
     <!-- Home screen -->
     <string name="home_headline_connect">Connect Garmin</string>
@@ -115,4 +115,59 @@
     <string name="error_network">Network error. Please try again later.</string>
     <string name="error_permission_revoked">Health Connect permissions were revoked. Please re-authorize.</string>
     <string name="error_generic">Sync did not finish. Check connection and permissions.</string>
+
+    <!-- Body scale -->
+    <string name="scale_title">Body Scale</string>
+    <string name="scale_card_title">Bluetooth Body Scale</string>
+    <string name="scale_card_empty_hint">Tap to weigh in (Welland A1, Boohee B1, Xiaomi)</string>
+    <string name="cd_open_scale">Open body scale weigh-in</string>
+    <string name="cd_start_weigh_in">Start weigh-in</string>
+    <string name="cd_stop_weigh_in">Stop weigh-in</string>
+    <string name="cd_retry_scale_sync">Retry Health Connect sync</string>
+    <string name="cd_edit_scale_profile">Edit scale profile</string>
+    <string name="cd_export_scale_json">Export 30-day scale JSON</string>
+    <string name="cd_delete_scale_record">Delete measurement</string>
+    <string name="cd_forget_scale">Forget remembered scale</string>
+
+    <string name="scale_status_idle">Ready</string>
+    <string name="scale_status_scanning">Waiting for scale…</string>
+    <string name="scale_status_connected">Connected</string>
+    <string name="scale_status_weighing">Measuring weight…</string>
+    <string name="scale_status_body_fat">Measuring body fat…</string>
+    <string name="scale_status_saved">Measurement saved</string>
+    <string name="scale_idle_hint">Tap play, then step barefoot onto the scale</string>
+    <string name="scale_scanning_hint">Step onto the scale to wake it up…</string>
+    <string name="scale_connected_hint">Connected to %1$s · Step barefoot on scale</string>
+    <string name="scale_keep_standing_hint">Weight locked · Keep standing barefoot ~6s for body fat</string>
+    <string name="scale_saved_and_synced">Saved locally (30d) &amp; synced to Health Connect</string>
+    <string name="scale_saved_local_only">Saved locally (30d) · Tap refresh to sync Health Connect</string>
+    <string name="scale_history_title">Last 30 Days</string>
+    <string name="scale_history_empty">No scale measurements recorded in the last 30 days.</string>
+    <string name="scale_msg_exported">30-day scale JSON exported.</string>
+    <string name="scale_msg_retried">Synced %1$d measurement(s) to Health Connect.</string>
+    <string name="scale_error_ble_permission">Bluetooth &amp; Location permissions are required to scan the scale.</string>
+    <string name="scale_error_bind_key_required">Xiaomi S400 requires a 32-char Bind Key in Settings.</string>
+    <string name="scale_error_save_failed">Failed to save measurement.</string>
+    <string name="scale_error_sync_failed">Health Connect sync failed. Saved locally for retry.</string>
+    <string name="scale_error_export_failed">Failed to export JSON.</string>
+
+    <string name="setting_scale_profile_title">Body Scale Profile</string>
+    <string name="setting_scale_profile_value">%1$d cm · %2$d · %3$s</string>
+    <string name="setting_scale_profile_missing">Set height, birth year &amp; sex for body fat</string>
+    <string name="setting_scale_device_title">Remembered Scale</string>
+    <string name="setting_scale_device_none">None remembered yet</string>
+    <string name="setting_s400_key_title">Xiaomi S400 Bind Key</string>
+    <string name="setting_s400_key_saved">32-character key saved</string>
+    <string name="setting_s400_key_empty">Optional · Only needed for encrypted S400</string>
+    <string name="dialog_scale_profile_title">Body Scale Profile</string>
+    <string name="dialog_scale_profile_hint">Stored locally only for BIA body fat calculation.</string>
+    <string name="dialog_scale_height_label">Height (cm)</string>
+    <string name="dialog_scale_birth_year_label">Birth year (e.g. 1995)</string>
+    <string name="dialog_scale_profile_error">Enter valid height (90–240 cm) and birth year.</string>
+    <string name="dialog_s400_key_title">Xiaomi S400 Bind Key</string>
+    <string name="dialog_s400_key_hint">32 hexadecimal characters from Xiaomi Cloud. Leave blank to clear.</string>
+    <string name="dialog_s400_key_label">Bind Key (32 hex chars)</string>
+    <string name="dialog_s400_key_error">Must be empty or exactly 32 hex characters.</string>
+    <string name="sex_male">Male</string>
+    <string name="sex_female">Female</string>
 </resources>

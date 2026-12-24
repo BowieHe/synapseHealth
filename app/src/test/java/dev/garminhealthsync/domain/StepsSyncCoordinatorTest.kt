@@ -11,19 +11,6 @@ import org.junit.Test
 
 class StepsSyncCoordinatorTest {
     @Test
-    fun `default sync starts one year ago even with an older checkpoint`() = runBlocking {
-        val state = FakeProgress().apply { nextDay = LocalDate.parse("2010-02-01") }
-        val ranges = mutableListOf<Pair<LocalDate, LocalDate>>()
-        val source = StepsSource { start, end -> ranges.add(start to end); emptyList() }
-        val coordinator = StepsSyncCoordinator(source, StepsSink { _, _ -> }, state)
-
-        coordinator.syncRecentYear(LocalDate.parse("2026-11-17"), ZoneId.of("UTC"))
-
-        assertEquals(LocalDate.parse("2025-11-17"), ranges.first().first)
-        assertEquals(LocalDate.parse("2026-11-17"), ranges.last().second)
-    }
-
-    @Test
     fun `failed window resumes without advancing checkpoint`() = runBlocking {
         val state = FakeProgress()
         val ranges = mutableListOf<Pair<LocalDate, LocalDate>>()

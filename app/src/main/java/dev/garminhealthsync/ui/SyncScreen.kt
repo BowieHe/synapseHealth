@@ -13,32 +13,42 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -62,6 +72,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -84,10 +95,12 @@ import dev.garminhealthsync.domain.StepsSyncRunner
 import dev.garminhealthsync.security.PersonalApiKeyStore
 import dev.garminhealthsync.worker.MAX_DAILY_SYNC_TIMES
 import dev.garminhealthsync.worker.StepsSyncScheduler
+import dev.garminhealthsync.worker.nextScheduledDateTime
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +124,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
             containerColor = FlexokiColors.Paper,
             topBar = {
                 TopAppBar(
-                    title = { Text("隐私与健康数据", fontWeight = FontWeight.Bold) },
+                    title = { Text(stringResource(R.string.privacy_title), fontWeight = FontWeight.Bold) },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = FlexokiColors.Paper,
                         titleContentColor = FlexokiColors.Ink,
@@ -123,8 +136,8 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                 Modifier.fillMaxSize().padding(innerPadding).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("Garmin 密钥加密保存在此设备上，只发送给 Garmin。应用读取 Garmin 最近 30 天内的运动记录（含卡路里、心率、速度、功率及 GPS 轨迹）以及睡眠、日常心率、血氧、体重和步数并写入 Health Connect，数据不会发送到其他服务器。")
-                Text("您可以在 Health Connect 中撤销写入权限，也可以在 Garmin Connect 中撤销密钥。")
+                Text(stringResource(R.string.privacy_body_1))
+                Text(stringResource(R.string.privacy_body_2))
             }
         }
         return
@@ -136,8 +149,10 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     val stepsState = remember { StepsSyncState(context) }
     val activityState = remember { ActivitySyncState(context) }
     val wellnessState = remember { WellnessSyncState(context) }
-    val today = remember { LocalDate.now(ZoneId.systemDefault()) }
+    val zone = remember { ZoneId.systemDefault() }
+    val today = remember { LocalDate.now(zone) }
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    val shortDateTimeFormatter = remember { DateTimeFormatter.ofPattern("MM-dd HH:mm") }
 
     var showSettings by remember { mutableStateOf(false) }
     var dateRange by remember { mutableStateOf(activityState.readDateRange(today)) }
@@ -159,7 +174,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     var permissionGranted by remember { mutableStateOf(false) }
     var available by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var progressPhase by remember { mutableStateOf("正在同步数据") }
+    var progressPhase by remember { mutableStateOf("") }
     var progressFraction by remember { mutableFloatStateOf(0f) }
     var dailyEnabled by remember { mutableStateOf(StepsSyncScheduler.isEnabled(context)) }
     var syncTimes by remember { mutableStateOf(StepsSyncScheduler.readSyncTimes(context)) }
@@ -187,10 +202,10 @@ fun SyncScreen(privacyOnly: Boolean = false) {
         permissionGranted = granted.containsAll(requiredPermissions)
         if (!permissionGranted) {
             isErrorMessage = true
-            message = "未授予全部健康数据写入权限。"
+            message = context.getString(R.string.msg_permissions_missing)
         } else {
             isErrorMessage = false
-            message = "健康数据权限已更新。"
+            message = context.getString(R.string.msg_permissions_updated)
         }
     }
 
@@ -200,7 +215,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             isErrorMessage = true
-            message = "无法读取已保存的密钥，请重新输入。"
+            message = context.getString(R.string.msg_key_read_failed)
         } finally {
             keyLoaded = true
         }
@@ -222,7 +237,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                         available = false
                         permissionGranted = false
                         isErrorMessage = true
-                        message = "无法检查 Health Connect 状态。"
+                        message = context.getString(R.string.msg_hc_check_failed)
                     }
                 }
             }
@@ -240,17 +255,17 @@ fun SyncScreen(privacyOnly: Boolean = false) {
             }
             SyncAction.Unavailable -> {
                 isErrorMessage = true
-                message = "Health Connect 不可用。"
+                message = context.getString(R.string.msg_hc_unavailable)
             }
             SyncAction.PermissionRequired -> {
                 isErrorMessage = true
-                message = "请先前往设置授予健康数据写入权限。"
+                message = context.getString(R.string.msg_permissions_missing)
                 permissionLauncher.launch(requestPermissions)
             }
             SyncAction.Sync -> scope.launch {
                 busy = true
                 isErrorMessage = false
-                progressPhase = "正在准备同步…"
+                progressPhase = context.getString(R.string.progress_prepare)
                 progressFraction = 0.05f
                 message = null
                 try {
@@ -260,11 +275,11 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                     }
                     lastSuccess = stepsState.lastSuccess()
                     latestRecord = activityState.readLatestRecord()
-                    message = "同步完成。"
+                    message = context.getString(R.string.msg_sync_complete)
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
                     isErrorMessage = true
-                    message = syncErrorMessage(error)
+                    message = context.getString(syncErrorMessageRes(error))
                 } finally {
                     busy = false
                 }
@@ -281,15 +296,15 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                     keyInput = ""
                 }
             },
-            title = { Text("输入 Garmin API Key", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.dialog_key_title), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("密钥加密保存在本设备上。", color = FlexokiColors.Muted, fontSize = 13.sp)
+                    Text(stringResource(R.string.dialog_key_hint), color = FlexokiColors.Muted, fontSize = 13.sp)
                     OutlinedTextField(
                         value = keyInput,
                         onValueChange = { keyInput = it; keyError = null },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Personal API Key") },
+                        label = { Text(stringResource(R.string.dialog_key_label)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -309,20 +324,26 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                             hasKey = true
                             showKeyDialog = false
                             isErrorMessage = false
-                            message = "密钥已保存。"
+                            message = context.getString(R.string.msg_key_saved)
                             saved = true
                         } catch (error: Exception) {
                             if (error is CancellationException) throw error
-                            keyError = "无法保存密钥，请重试。"
+                            keyError = context.getString(R.string.dialog_key_save_error)
                         } finally {
                             busy = false
                         }
                         if (saved && syncAfterKey) beginSync()
                     }
-                }) { Text(if (syncAfterKey) "保存并同步" else "保存") }
+                }) {
+                    Text(
+                        stringResource(if (syncAfterKey) R.string.action_save_and_sync else R.string.action_save),
+                    )
+                }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = { showKeyDialog = false; keyInput = "" }) { Text("取消") }
+                TextButton(enabled = !busy, onClick = { showKeyDialog = false; keyInput = "" }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             },
         )
     }
@@ -331,7 +352,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
         AlertDialog(
             containerColor = FlexokiColors.Paper,
             onDismissRequest = { showRangeDialog = false },
-            title = { Text("同步时间范围", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.dialog_range_title), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -339,31 +360,31 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                             rangeStartInput = today.minusDays(7).toString()
                             rangeEndInput = today.toString()
                             rangeError = null
-                        }) { Text("7 天") }
+                        }) { Text(stringResource(R.string.preset_7d)) }
                         TextButton(onClick = {
                             rangeStartInput = today.minusDays(14).toString()
                             rangeEndInput = today.toString()
                             rangeError = null
-                        }) { Text("14 天") }
+                        }) { Text(stringResource(R.string.preset_14d)) }
                         TextButton(onClick = {
                             rangeStartInput = today.minusDays(MAX_SYNC_DAYS).toString()
                             rangeEndInput = today.toString()
                             rangeError = null
-                        }) { Text("30 天") }
+                        }) { Text(stringResource(R.string.preset_30d)) }
                     }
-                    Text("受三星健康同步策略限制，最多同步最近 30 天。", color = FlexokiColors.Muted, fontSize = 12.sp)
+                    Text(stringResource(R.string.dialog_range_note), color = FlexokiColors.Muted, fontSize = 12.sp)
                     OutlinedTextField(
                         value = rangeStartInput,
                         onValueChange = { rangeStartInput = it; rangeError = null },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("开始日期 (YYYY-MM-DD)") },
+                        label = { Text(stringResource(R.string.dialog_range_start)) },
                         singleLine = true,
                     )
                     OutlinedTextField(
                         value = rangeEndInput,
                         onValueChange = { rangeEndInput = it; rangeError = null },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("结束日期 (YYYY-MM-DD)") },
+                        label = { Text(stringResource(R.string.dialog_range_end)) },
                         singleLine = true,
                     )
                     rangeError?.let { Text(it, color = FlexokiColors.Red, fontSize = 13.sp) }
@@ -375,10 +396,14 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                     val parsedEnd = runCatching { LocalDate.parse(rangeEndInput.trim()) }.getOrNull()
                     val earliest = today.minusDays(MAX_SYNC_DAYS)
                     when {
-                        parsedStart == null || parsedEnd == null -> rangeError = "请输入有效的 YYYY-MM-DD 日期。"
-                        parsedStart.isAfter(parsedEnd) -> rangeError = "开始日期不能晚于结束日期。"
-                        parsedStart.isBefore(earliest) -> rangeError = "最早只能从 $earliest 开始（最多 30 天）。"
-                        parsedEnd.isAfter(today) -> rangeError = "结束日期不能晚于今天（$today）。"
+                        parsedStart == null || parsedEnd == null ->
+                            rangeError = context.getString(R.string.dialog_range_err_invalid)
+                        parsedStart.isAfter(parsedEnd) ->
+                            rangeError = context.getString(R.string.dialog_range_err_order)
+                        parsedStart.isBefore(earliest) ->
+                            rangeError = context.getString(R.string.dialog_range_err_min, earliest.toString())
+                        parsedEnd.isAfter(today) ->
+                            rangeError = context.getString(R.string.dialog_range_err_max, today.toString())
                         else -> {
                             activityState.saveDateRange(parsedStart, parsedEnd)
                             wellnessState.clearCursor()
@@ -386,18 +411,41 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                             showRangeDialog = false
                         }
                     }
-                }) { Text("完成") }
+                }) { Text(stringResource(R.string.action_done)) }
             },
             dismissButton = {
-                TextButton(onClick = { showRangeDialog = false }) { Text("取消") }
+                TextButton(onClick = { showRangeDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             },
         )
     }
 
-    val lastSyncText = if (lastSuccess == 0L) {
-        "上次同步：暂无"
+    val nowZoned = ZonedDateTime.now(zone)
+    val homeHeadline = when {
+        !hasKey && keyLoaded -> stringResource(R.string.home_headline_connect)
+        hasKey && available && !permissionGranted -> stringResource(R.string.home_headline_permissions)
+        lastSuccess == 0L -> stringResource(R.string.home_headline_not_synced)
+        else -> {
+            val lastZoned = Instant.ofEpochMilli(lastSuccess).atZone(zone)
+            if (lastZoned.toLocalDate() == nowZoned.toLocalDate()) {
+                stringResource(R.string.home_headline_synced_today, timeFormatter.format(lastZoned))
+            } else {
+                stringResource(R.string.home_headline_needs_sync, shortDateTimeFormatter.format(lastZoned))
+            }
+        }
+    }
+
+    val nextSyncSubtitle = if (dailyEnabled) {
+        val nextAt = nextScheduledDateTime(nowZoned, syncTimes)
+        val timeStr = timeFormatter.format(nextAt)
+        if (nextAt.toLocalDate() == nowZoned.toLocalDate()) {
+            stringResource(R.string.home_next_sync_today, timeStr)
+        } else {
+            stringResource(R.string.home_next_sync_tomorrow, timeStr)
+        }
     } else {
-        "上次同步：${DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(lastSuccess))}"
+        stringResource(R.string.home_auto_sync_off)
     }
 
     val listItemColors = ListItemDefaults.colors(
@@ -411,10 +459,15 @@ fun SyncScreen(privacyOnly: Boolean = false) {
         topBar = {
             if (showSettings) {
                 TopAppBar(
-                    title = { Text("同步设置", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+                    title = { Text(stringResource(R.string.settings_title), fontWeight = FontWeight.Bold, fontSize = 18.sp) },
                     navigationIcon = {
-                        TextButton(onClick = { showSettings = false }) {
-                            Text("← 返回", color = FlexokiColors.Cyan, fontWeight = FontWeight.SemiBold)
+                        IconButton(onClick = { showSettings = false }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.cd_back),
+                                tint = FlexokiColors.Ink,
+                                modifier = Modifier.size(26.dp),
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -428,15 +481,19 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Image(
                                 painter = painterResource(R.drawable.ic_brand_logo),
-                                contentDescription = "Garmin Health Sync",
+                                contentDescription = stringResource(R.string.app_name),
                                 modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)),
                             )
-                            Text("Garmin Health Sync", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         }
                     },
                     actions = {
-                        TextButton(onClick = { showSettings = true }) {
-                            Text("设置", color = FlexokiColors.Cyan, fontWeight = FontWeight.SemiBold)
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = stringResource(R.string.cd_settings),
+                                tint = FlexokiColors.Ink,
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -456,23 +513,31 @@ fun SyncScreen(privacyOnly: Boolean = false) {
             ) {
                 ListItem(
                     colors = listItemColors,
-                    headlineContent = { Text("同步时间范围", fontWeight = FontWeight.SemiBold) },
-                    supportingContent = { Text("${dateRange.first} 至 ${dateRange.second}（最多 30 天）") },
+                    headlineContent = { Text(stringResource(R.string.setting_range_title), fontWeight = FontWeight.SemiBold) },
+                    supportingContent = {
+                        Text(stringResource(R.string.setting_range_subtitle, dateRange.first.toString(), dateRange.second.toString()))
+                    },
                     trailingContent = {
-                        TextButton(enabled = !busy, onClick = {
+                        IconButton(enabled = !busy, onClick = {
                             rangeStartInput = dateRange.first.toString()
                             rangeEndInput = dateRange.second.toString()
                             rangeError = null
                             showRangeDialog = true
-                        }) { Text("修改", color = FlexokiColors.Cyan) }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = stringResource(R.string.cd_edit_range),
+                                tint = FlexokiColors.Cyan,
+                            )
+                        }
                     },
                 )
                 HorizontalDivider(color = FlexokiColors.UiLine)
 
                 ListItem(
                     colors = listItemColors,
-                    headlineContent = { Text("每日自动同步", fontWeight = FontWeight.SemiBold) },
-                    supportingContent = { Text("按设定时间后台静默同步（低电量不运行）") },
+                    headlineContent = { Text(stringResource(R.string.setting_auto_sync_title), fontWeight = FontWeight.SemiBold) },
+                    supportingContent = { Text(stringResource(R.string.setting_auto_sync_subtitle)) },
                     trailingContent = {
                         Switch(
                             checked = dailyEnabled,
@@ -489,7 +554,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                                     dailyEnabled = enabled
                                 } catch (error: Exception) {
                                     isErrorMessage = true
-                                    message = "无法更新自动同步设置。"
+                                    message = context.getString(R.string.msg_auto_sync_failed)
                                 }
                             },
                         )
@@ -499,10 +564,10 @@ fun SyncScreen(privacyOnly: Boolean = false) {
 
                 ListItem(
                     colors = listItemColors,
-                    headlineContent = { Text("每日同步时间", fontWeight = FontWeight.SemiBold) },
+                    headlineContent = { Text(stringResource(R.string.setting_sync_times_title), fontWeight = FontWeight.SemiBold) },
                     supportingContent = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("默认 10:00（适合睡醒后同步昨晚睡眠），支持添加多个时段。")
+                            Text(stringResource(R.string.setting_sync_times_subtitle))
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -511,16 +576,37 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                                     val canRemove = syncTimes.size > 1
                                     InputChip(
                                         selected = true,
+                                        enabled = !busy,
                                         onClick = {
-                                            if (canRemove && !busy) {
-                                                syncTimes = StepsSyncScheduler.saveSyncTimes(context, syncTimes - slot)
-                                            }
+                                            TimePickerDialog(
+                                                context,
+                                                { _, hourOfDay, minute ->
+                                                    val updated = LocalTime.of(hourOfDay, minute)
+                                                    syncTimes = StepsSyncScheduler.saveSyncTimes(
+                                                        context,
+                                                        syncTimes.map { if (it == slot) updated else it },
+                                                    )
+                                                },
+                                                slot.hour,
+                                                slot.minute,
+                                                true,
+                                            ).show()
                                         },
-                                        label = {
-                                            Text(
-                                                if (canRemove) "${timeFormatter.format(slot)}  ×" else timeFormatter.format(slot),
-                                                fontSize = 13.sp,
-                                            )
+                                        label = { Text(timeFormatter.format(slot), fontSize = 13.sp) },
+                                        trailingIcon = if (canRemove) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = stringResource(R.string.cd_remove_time),
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .clickable(enabled = !busy) {
+                                                            syncTimes = StepsSyncScheduler.saveSyncTimes(context, syncTimes - slot)
+                                                        },
+                                                )
+                                            }
+                                        } else {
+                                            null
                                         },
                                     )
                                 }
@@ -528,7 +614,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                         }
                     },
                     trailingContent = {
-                        TextButton(
+                        IconButton(
                             enabled = !busy && syncTimes.size < MAX_DAILY_SYNC_TIMES,
                             onClick = {
                                 val defaultHour = if (syncTimes.any { it.hour == 10 }) 21 else 10
@@ -543,50 +629,78 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                                     true,
                                 ).show()
                             },
-                        ) { Text("+ 添加", color = FlexokiColors.Cyan) }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.cd_add_time),
+                                tint = FlexokiColors.Cyan,
+                            )
+                        }
                     },
                 )
                 HorizontalDivider(color = FlexokiColors.UiLine)
 
                 ListItem(
                     colors = listItemColors,
-                    headlineContent = { Text("Garmin Connect", fontWeight = FontWeight.SemiBold) },
-                    supportingContent = { Text(if (hasKey) "密钥已加密保存在本机" else "尚未设置 Personal API Key") },
+                    headlineContent = { Text(stringResource(R.string.setting_garmin_title), fontWeight = FontWeight.SemiBold) },
+                    supportingContent = {
+                        Text(stringResource(if (hasKey) R.string.setting_garmin_saved else R.string.setting_garmin_missing))
+                    },
                     trailingContent = {
-                        TextButton(enabled = !busy, onClick = {
+                        IconButton(enabled = !busy, onClick = {
                             syncAfterKey = false
                             keyError = null
                             showKeyDialog = true
-                        }) { Text(if (hasKey) "更换" else "设置", color = FlexokiColors.Cyan) }
+                        }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_swap_sync),
+                                contentDescription = stringResource(R.string.cd_swap_key),
+                                tint = FlexokiColors.Cyan,
+                            )
+                        }
                     },
                 )
                 HorizontalDivider(color = FlexokiColors.UiLine)
 
                 ListItem(
                     colors = listItemColors,
-                    headlineContent = { Text("Health Connect", fontWeight = FontWeight.SemiBold) },
+                    headlineContent = { Text(stringResource(R.string.setting_hc_title), fontWeight = FontWeight.SemiBold) },
                     supportingContent = {
                         Text(
-                            when {
-                                !available -> "当前设备不可用"
-                                permissionGranted -> "已授权运动、睡眠与日常健康写入"
-                                else -> "尚未授予全部写入权限"
-                            },
+                            stringResource(
+                                when {
+                                    !available -> R.string.setting_hc_unavailable
+                                    permissionGranted -> R.string.setting_hc_granted
+                                    else -> R.string.setting_hc_missing
+                                },
+                            ),
                         )
                     },
                     trailingContent = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(enabled = available && !busy, onClick = {
+                        Row {
+                            IconButton(enabled = available && !busy, onClick = {
                                 runCatching {
                                     context.startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
                                 }.onFailure {
                                     isErrorMessage = true
-                                    message = "无法打开 Health Connect 设置。"
+                                    message = context.getString(R.string.msg_hc_open_failed)
                                 }
-                            }) { Text("数据", color = FlexokiColors.Blue) }
-                            TextButton(enabled = available && !busy, onClick = {
+                            }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
+                                    contentDescription = stringResource(R.string.cd_open_health_connect),
+                                    tint = FlexokiColors.Blue,
+                                )
+                            }
+                            IconButton(enabled = available && !busy, onClick = {
                                 permissionLauncher.launch(requestPermissions)
-                            }) { Text("授权", color = FlexokiColors.Cyan) }
+                            }) {
+                                Icon(
+                                    imageVector = if (permissionGranted) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
+                                    contentDescription = stringResource(R.string.cd_grant_permissions),
+                                    tint = if (permissionGranted) FlexokiColors.Cyan else FlexokiColors.Red,
+                                )
+                            }
                         }
                     },
                 )
@@ -601,8 +715,8 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("今日同步", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = FlexokiColors.Ink)
-                    Text("Garmin Connect → Health Connect", color = FlexokiColors.Muted, fontSize = 14.sp)
+                    Text(homeHeadline, fontSize = 23.sp, fontWeight = FontWeight.Bold, color = FlexokiColors.Ink)
+                    Text(nextSyncSubtitle, color = FlexokiColors.Muted, fontSize = 13.5.sp)
                 }
 
                 Card(
@@ -619,39 +733,54 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(
-                                    modifier = Modifier.size(8.dp).clip(CircleShape).background(if (isErrorMessage) FlexokiColors.Red else FlexokiColors.Cyan),
-                                )
+                            Column(
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(
+                                        modifier = Modifier.size(8.dp).clip(CircleShape).background(if (isErrorMessage) FlexokiColors.Red else FlexokiColors.Cyan),
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            when {
+                                                busy -> R.string.status_syncing
+                                                isErrorMessage -> R.string.status_notice
+                                                else -> R.string.status_ready
+                                            },
+                                        ),
+                                        color = if (isErrorMessage) FlexokiColors.Red else FlexokiColors.Cyan,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                    )
+                                }
                                 Text(
                                     text = when {
-                                        busy -> "正在同步"
-                                        isErrorMessage -> "同步提示"
-                                        else -> "准备就绪"
+                                        busy -> stringResource(R.string.card_syncing_title)
+                                        message != null -> message!!
+                                        latestRecord != null -> latestRecord!!.summary
+                                        else -> stringResource(R.string.card_idle_hint)
                                     },
-                                    color = if (isErrorMessage) FlexokiColors.Red else FlexokiColors.Cyan,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
+                                    color = if (isErrorMessage) FlexokiColors.Red else FlexokiColors.Ink,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 15.sp,
                                 )
                             }
-                            Button(
+                            FilledIconButton(
                                 onClick = { beginSync() },
                                 enabled = keyLoaded && !busy,
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = FlexokiColors.Cyan, contentColor = Color.White),
+                                modifier = Modifier.size(48.dp),
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = FlexokiColors.Cyan,
+                                    contentColor = Color.White,
+                                ),
                             ) {
-                                Text(if (busy) "同步中…" else "↻ 立即同步", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = stringResource(R.string.cd_sync_now),
+                                    modifier = Modifier.size(24.dp),
+                                )
                             }
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = if (busy) "正在同步数据" else "健康数据，保持同步",
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = FlexokiColors.Ink,
-                            )
-                            Text(message ?: lastSyncText, color = if (isErrorMessage) FlexokiColors.Red else FlexokiColors.Muted, fontSize = 13.sp)
                         }
                         if (busy) {
                             LinearProgressIndicator(
@@ -668,21 +797,14 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("同步动态", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = FlexokiColors.Ink)
-                    val record = latestRecord
-                    Card(
-                        modifier = Modifier.fillMaxWidth().animateContentSize(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = FlexokiColors.Bg2),
-                    ) {
-                        if (record == null) {
-                            ListItem(
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                headlineContent = { Text("等待首次同步", fontWeight = FontWeight.SemiBold, fontSize = 14.sp) },
-                                supportingContent = { Text("点击上方「立即同步」接入运动与日常健康数据", fontSize = 12.sp) },
-                            )
-                        } else {
+                latestRecord?.let { record ->
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(stringResource(R.string.section_latest_sync), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = FlexokiColors.Ink)
+                        Card(
+                            modifier = Modifier.fillMaxWidth().animateContentSize(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = FlexokiColors.Bg2),
+                        ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -691,13 +813,12 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                                 ListItem(
                                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                     headlineContent = { Text(record.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) },
-                                    supportingContent = { Text(record.summary, fontSize = 12.sp) },
+                                    supportingContent = { Text(stringResource(R.string.latest_sync_tap_hint), fontSize = 12.sp) },
                                     trailingContent = {
-                                        Text(
-                                            text = if (recordExpanded) "收起 ▴" else "展开 ▾",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = FlexokiColors.Cyan,
+                                        Icon(
+                                            imageVector = if (recordExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = stringResource(if (recordExpanded) R.string.cd_collapse else R.string.cd_expand),
+                                            tint = FlexokiColors.Cyan,
                                         )
                                     },
                                 )
@@ -718,15 +839,6 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                             }
                         }
                     }
-                }
-
-                if (dailyEnabled) {
-                    val scheduleText = syncTimes.joinToString(" · ") { timeFormatter.format(it) }
-                    Text(
-                        text = "自动同步已开启：$scheduleText（可在右上角「设置」调整）",
-                        fontSize = 12.sp,
-                        color = FlexokiColors.Muted,
-                    )
                 }
             }
         }

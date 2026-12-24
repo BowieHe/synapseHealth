@@ -56,6 +56,10 @@ class RetryPolicyTest {
             Duration.ofHours(12).plusMinutes(30),
             delayUntilNextSync(ZonedDateTime.of(2026, 12, 24, 21, 30, 0, 0, zone), multi),
         )
+        assertEquals(
+            ZonedDateTime.of(2026, 12, 25, 10, 0, 0, 0, zone),
+            nextScheduledDateTime(ZonedDateTime.of(2026, 12, 24, 21, 30, 0, 0, zone), multi),
+        )
     }
 
     @Test

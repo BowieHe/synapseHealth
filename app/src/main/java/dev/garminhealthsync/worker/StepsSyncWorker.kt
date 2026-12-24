@@ -40,15 +40,17 @@ internal fun formatSyncTimes(times: List<LocalTime>): String =
         .ifEmpty { listOf(DEFAULT_SYNC_TIME) }
         .joinToString(",") { TIME_FORMATTER.format(it) }
 
-internal fun delayUntilNextSync(now: ZonedDateTime, times: List<LocalTime>): Duration {
+internal fun nextScheduledDateTime(now: ZonedDateTime, times: List<LocalTime>): ZonedDateTime {
     val sorted = times.distinct().sorted().ifEmpty { listOf(DEFAULT_SYNC_TIME) }
     val today = now.toLocalDate()
     val nextToday = sorted
         .map { today.atTime(it).atZone(now.zone) }
         .firstOrNull { now.isBefore(it) }
-    val nextTarget = nextToday ?: today.plusDays(1).atTime(sorted.first()).atZone(now.zone)
-    return Duration.between(now, nextTarget)
+    return nextToday ?: today.plusDays(1).atTime(sorted.first()).atZone(now.zone)
 }
+
+internal fun delayUntilNextSync(now: ZonedDateTime, times: List<LocalTime>): Duration =
+    Duration.between(now, nextScheduledDateTime(now, times))
 
 internal fun shouldSkipBackgroundSync(
     lastSuccessMillis: Long,

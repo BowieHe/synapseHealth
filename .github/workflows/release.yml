@@ -27,16 +27,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Resolve version metadata
         id: meta
@@ -91,7 +91,7 @@ jobs:
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: garmin-health-sync-${{ steps.meta.outputs.tag }}
           path: dist/*
@@ -102,8 +102,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
+          if gh release view "$TAG" --json isDraft -q .isDraft >/tmp/is_draft 2>/dev/null; then
+            if [ "$(cat /tmp/is_draft)" = "true" ]; then
+              gh release delete "$TAG" --yes
+              gh release create "$TAG" dist/* --title "$TAG" --generate-notes
+            else
+              gh release upload "$TAG" dist/* --clobber
+            fi
           else
             gh release create "$TAG" dist/* --title "$TAG" --generate-notes
           fi

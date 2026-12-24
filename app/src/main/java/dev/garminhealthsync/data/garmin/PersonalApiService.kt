@@ -1,14 +1,17 @@
 package dev.garminhealthsync.data.garmin
 
+import dev.garminhealthsync.data.healthconnect.GarminHeartRateSample
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToLong
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -25,6 +28,45 @@ data class GarminActivity(
     val calories: Double?,
     val averageHeartRate: Double?,
     val maxHeartRate: Double?,
+)
+
+data class GarminSleepNap(
+    val start: Instant,
+    val end: Instant,
+    val offsetMinutes: Int?,
+)
+
+data class GarminSleepSummary(
+    val calendarDate: LocalDate,
+    val start: Instant,
+    val end: Instant,
+    val localStart: Instant?,
+    val deepSeconds: Int?,
+    val lightSeconds: Int?,
+    val remSeconds: Int?,
+    val awakeSeconds: Int?,
+    val naps: List<GarminSleepNap>,
+)
+
+data class GarminDailyHeartRate(
+    val calendarDate: LocalDate,
+    val samples: List<GarminHeartRateSample>,
+    val zoneOffset: ZoneOffset?,
+)
+
+data class GarminSpO2Sample(val time: Instant, val percentage: Double)
+
+data class GarminDailySpO2(
+    val calendarDate: LocalDate,
+    val samples: List<GarminSpO2Sample>,
+    val zoneOffset: ZoneOffset?,
+)
+
+data class GarminWeightEntry(
+    val time: Instant,
+    val weightGrams: Double,
+    val bodyFatPercent: Double?,
+    val zoneOffset: ZoneOffset?,
 )
 
 class PersonalApiException(val statusCode: Int) : Exception("Garmin API returned HTTP $statusCode")
@@ -91,8 +133,236 @@ class PersonalApiService(
     fun activityFile(token: String, activityId: Long): ByteArray =
         requestBytes("/download-service/files/activity/$activityId", "GET", "Bearer $token")
 
+    fun sleepSummaries(token: String, start: LocalDate, endInclusive: LocalDate): List<GarminSleepSummary> {
+        require(!endInclusive.isBefore(start))
+        val response = requestOptional(
+            "/sleep-service/sleep/dailySleepSummariesByDate?startDate=$start&endDate=$endInclusive",
+            "Bearer $token",
+        ) ?: return emptyList()
+        val items = JSONArray(response)
+        val results = mutableListOf<GarminSleepSummary>()
+        for (index in 0 until items.length()) {
+            val raw = items.getJSONObject(index)
+            val dto = raw.optJSONObject("dailySleepDTO") ?: raw
+            val calendarDateText = dto.optString("calendarDate").ifBlank { raw.optString("calendarDate") }
+            val calendarDate = runCatching { LocalDate.parse(calendarDateText) }.getOrNull() ?: continue
+            val sleepStart = parseTimestamp(dto.opt("sleepStartTimestampGMT"))
+                ?: parseTimestamp(dto.opt("autoSleepStartTimestampGMT"))
+                ?: continue
+            val sleepEnd = parseTimestamp(dto.opt("sleepEndTimestampGMT"))
+                ?: parseTimestamp(dto.opt("autoSleepEndTimestampGMT"))
+                ?: continue
+            if (!sleepEnd.isAfter(sleepStart)) continue
+            val localStart = parseTimestamp(dto.opt("sleepStartTimestampLocal"))
+
+            val naps = mutableListOf<GarminSleepNap>()
+            val napArray = dto.optJSONArray("dailyNapDTOS") ?: raw.optJSONArray("dailyNapDTOS")
+            if (napArray != null) {
+                for (napIdx in 0 until napArray.length()) {
+                    val napObj = napArray.optJSONObject(napIdx) ?: continue
+                    val napStart = parseTimestamp(napObj.opt("napStartTimestampGMT")) ?: continue
+                    val napEnd = parseTimestamp(napObj.opt("napEndTimestampGMT")) ?: continue
+                    if (!napEnd.isAfter(napStart)) continue
+                    naps.add(
+                        GarminSleepNap(
+                            start = napStart,
+                            end = napEnd,
+                            offsetMinutes = napObj.optionalInt("napStartTimeOffset"),
+                        ),
+                    )
+                }
+            }
+
+            results.add(
+                GarminSleepSummary(
+                    calendarDate = calendarDate,
+                    start = sleepStart,
+                    end = sleepEnd,
+                    localStart = localStart,
+                    deepSeconds = dto.optionalInt("deepSleepSeconds"),
+                    lightSeconds = dto.optionalInt("lightSleepSeconds"),
+                    remSeconds = dto.optionalInt("remSleepSeconds"),
+                    awakeSeconds = dto.optionalInt("awakeSleepSeconds"),
+                    naps = naps,
+                ),
+            )
+        }
+        return results
+    }
+
+    fun dailyHeartRate(token: String, date: LocalDate): GarminDailyHeartRate? {
+        val response = requestOptional(
+            "/wellness-service/wellness/dailyHeartRate?date=$date",
+            "Bearer $token",
+        ) ?: return null
+        val json = JSONObject(response)
+        val values = json.optJSONArray("heartRateValues") ?: return null
+        val descriptors = json.optJSONArray("heartRateValueDescriptors")
+        var timeIdx = 0
+        var bpmIdx = 1
+        if (descriptors != null) {
+            for (i in 0 until descriptors.length()) {
+                val desc = descriptors.optJSONObject(i) ?: continue
+                when (desc.optString("key").lowercase()) {
+                    "timestamp" -> timeIdx = desc.optInt("index", timeIdx)
+                    "heartrate" -> bpmIdx = desc.optInt("index", bpmIdx)
+                }
+            }
+        }
+        val samples = mutableListOf<GarminHeartRateSample>()
+        for (i in 0 until values.length()) {
+            val row = values.optJSONArray(i) ?: continue
+            if (row.length() <= maxOf(timeIdx, bpmIdx)) continue
+            if (row.isNull(timeIdx) || row.isNull(bpmIdx)) continue
+            val time = parseTimestamp(row.opt(timeIdx)) ?: continue
+            val bpm = (row.opt(bpmIdx) as? Number)?.toLong() ?: continue
+            if (bpm in 1L..300L) samples.add(GarminHeartRateSample(time = time, bpm = bpm))
+        }
+        if (samples.isEmpty()) return null
+        val gmtStart = parseTimestamp(json.opt("startTimestampGMT"))
+        val localStart = parseTimestamp(json.opt("startTimestampLocal"))
+        return GarminDailyHeartRate(
+            calendarDate = date,
+            samples = samples,
+            zoneOffset = resolveOffset(gmtStart, localStart),
+        )
+    }
+
+    fun dailySpO2(token: String, date: LocalDate): GarminDailySpO2? {
+        val response = requestOptional(
+            "/wellness-service/wellness/daily/spo2acclimation/$date",
+            "Bearer $token",
+        ) ?: return null
+        val json = JSONObject(response)
+        val hourly = parseSpO2Series(
+            values = json.optJSONArray("spO2HourlyAverages"),
+            descriptors = json.optJSONArray("spO2HourlyAveragesDescriptorList"),
+            indexField = "spo2ValueDescIndex",
+            keyField = "spo2ValueDescKey",
+        )
+        val samples = if (hourly.isNotEmpty()) {
+            hourly
+        } else {
+            parseSpO2Series(
+                values = json.optJSONArray("spO2SingleValues"),
+                descriptors = json.optJSONArray("spO2SingleValuesDescriptorList"),
+                indexField = "spo2ValueDescriptorIndex",
+                keyField = "spo2ValueDescriptorKey",
+            )
+        }
+        if (samples.isEmpty()) return null
+        val gmtStart = parseTimestamp(json.opt("startTimestampGMT"))
+        val localStart = parseTimestamp(json.opt("startTimestampLocal"))
+        return GarminDailySpO2(
+            calendarDate = date,
+            samples = samples,
+            zoneOffset = resolveOffset(gmtStart, localStart),
+        )
+    }
+
+    fun weightRange(token: String, start: LocalDate, endInclusive: LocalDate): List<GarminWeightEntry> {
+        require(!endInclusive.isBefore(start))
+        val response = requestOptional(
+            "/weight-service/weight/range/$start/$endInclusive?includeAll=true",
+            "Bearer $token",
+        ) ?: return emptyList()
+        val json = JSONObject(response)
+        val summaries = json.optJSONArray("dailyWeightSummaries") ?: return emptyList()
+        val results = mutableListOf<GarminWeightEntry>()
+        for (i in 0 until summaries.length()) {
+            val summary = summaries.optJSONObject(i) ?: continue
+            val metrics = summary.optJSONArray("allWeightMetrics")
+            val metricList = if (metrics != null && metrics.length() > 0) {
+                (0 until metrics.length()).mapNotNull { metrics.optJSONObject(it) }
+            } else {
+                listOfNotNull(summary.optJSONObject("latestWeight"))
+            }
+            for (metric in metricList) {
+                val gmtTime = parseTimestamp(metric.opt("timestampGMT")) ?: continue
+                val localTime = parseTimestamp(metric.opt("date"))
+                val weightGrams = metric.optionalDouble("weight") ?: continue
+                if (weightGrams !in 1_000.0..500_000.0) continue
+                results.add(
+                    GarminWeightEntry(
+                        time = gmtTime,
+                        weightGrams = weightGrams,
+                        bodyFatPercent = metric.optionalDouble("bodyFat")?.takeIf { it in 1.0..99.0 },
+                        zoneOffset = resolveOffset(gmtTime, localTime),
+                    ),
+                )
+            }
+        }
+        return results
+    }
+
+    private fun parseSpO2Series(
+        values: JSONArray?,
+        descriptors: JSONArray?,
+        indexField: String,
+        keyField: String,
+    ): List<GarminSpO2Sample> {
+        if (values == null || values.length() == 0) return emptyList()
+        var timeIdx = 0
+        var valueIdx = 1
+        if (descriptors != null) {
+            for (i in 0 until descriptors.length()) {
+                val desc = descriptors.optJSONObject(i) ?: continue
+                val key = desc.optString(keyField).lowercase()
+                when {
+                    key.contains("timestamp") -> timeIdx = desc.optInt(indexField, timeIdx)
+                    key.contains("spo2") || key.contains("reading") -> valueIdx = desc.optInt(indexField, valueIdx)
+                }
+            }
+        }
+        val samples = mutableListOf<GarminSpO2Sample>()
+        for (i in 0 until values.length()) {
+            val row = values.optJSONArray(i) ?: continue
+            if (row.length() <= maxOf(timeIdx, valueIdx)) continue
+            if (row.isNull(timeIdx) || row.isNull(valueIdx)) continue
+            val time = parseTimestamp(row.opt(timeIdx)) ?: continue
+            val pct = (row.opt(valueIdx) as? Number)?.toDouble() ?: continue
+            if (pct in 1.0..100.0) samples.add(GarminSpO2Sample(time = time, percentage = pct))
+        }
+        return samples
+    }
+
+    private fun parseTimestamp(raw: Any?): Instant? = when (raw) {
+        null, JSONObject.NULL -> null
+        is Number -> Instant.ofEpochMilli(raw.toLong())
+        is String -> {
+            val text = raw.trim()
+            if (text.isEmpty()) {
+                null
+            } else {
+                runCatching { Instant.parse(text) }.getOrNull()
+                    ?: runCatching { OffsetDateTime.parse(text).toInstant() }.getOrNull()
+                    ?: runCatching { LocalDateTime.parse(text).toInstant(ZoneOffset.UTC) }.getOrNull()
+            }
+        }
+        is JSONObject -> parseTimestamp(raw.opt("date"))
+        else -> null
+    }
+
+    private fun resolveOffset(gmt: Instant?, localWallAsUtc: Instant?): ZoneOffset? {
+        if (gmt == null || localWallAsUtc == null) return null
+        val diffSeconds = Duration.between(gmt, localWallAsUtc).seconds
+        if (diffSeconds !in -18L * 3600L..18L * 3600L) return null
+        // Round to nearest minute in case of sub-second timestamp skew between GMT and local fields
+        val roundedSeconds = ((diffSeconds / 60.0).roundToLong() * 60L).coerceIn(-18L * 3600L, 18L * 3600L)
+        return ZoneOffset.ofTotalSeconds(roundedSeconds.toInt())
+    }
+
     private fun JSONObject.optionalDouble(name: String): Double? =
-        if (isNull(name)) null else getDouble(name)
+        if (!has(name) || isNull(name)) null else getDouble(name)
+
+    private fun JSONObject.optionalInt(name: String): Int? =
+        if (!has(name) || isNull(name)) null else getInt(name)
+
+    private fun requestOptional(path: String, authorization: String): String? = try {
+        request(path, "GET", authorization).trim().takeIf { it.isNotEmpty() }
+    } catch (error: PersonalApiException) {
+        if (error.statusCode == 204 || error.statusCode == 404) null else throw error
+    }
 
     private fun request(path: String, method: String, authorization: String): String =
         requestBytes(path, method, authorization).toString(Charsets.UTF_8)
@@ -123,6 +393,7 @@ class PersonalApiService(
             connection.setRequestProperty("Accept", "*/*")
             val statusCode = connection.responseCode
             if (statusCode == 429) throw RateLimitException(retryAfterMillis(connection.getHeaderField("Retry-After")))
+            if (statusCode == 204) return ByteArray(0)
             if (statusCode !in 200..299) throw PersonalApiException(statusCode)
             return connection.inputStream.use { it.readBytes() }
         } finally {

@@ -96,6 +96,7 @@
     <string name="record_detail_activities">Workouts: %1$d fetched, %2$d written%3$s</string>
     <string name="record_detail_skipped"> · Skipped: %1$s</string>
     <string name="record_detail_wellness">Wellness: %1$d sleep · %2$dd HR · %3$d SpO2 · %4$d weight</string>
+    <string name="record_detail_wellness_extra">Metrics: %1$dd RHR · %2$d VO2 Max · %3$dd HRV · %4$dd hydration</string>
 
     <!-- Messages & errors -->
     <string name="msg_key_saved">API key saved.</string>

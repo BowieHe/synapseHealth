@@ -1,12 +1,22 @@
 package dev.synapsehealth.data.healthconnect
 
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.BodyWaterMassRecord
+import androidx.health.connect.client.records.BoneMassRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.HydrationRecord
+import androidx.health.connect.client.records.LeanBodyMassRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.WeightRecord
 import dev.synapsehealth.data.garmin.GarminDailyHeartRate
 import dev.synapsehealth.data.garmin.GarminDailySpO2
+import dev.synapsehealth.data.garmin.GarminHrvEntry
+import dev.synapsehealth.data.garmin.GarminHydrationEntry
 import dev.synapsehealth.data.garmin.GarminSleepNap
 import dev.synapsehealth.data.garmin.GarminSleepSummary
 import dev.synapsehealth.data.garmin.GarminSpO2Sample
+import dev.synapsehealth.data.garmin.GarminVo2MaxEntry
 import dev.synapsehealth.data.garmin.GarminWeightEntry
 import java.time.Instant
 import java.time.LocalDate
@@ -104,5 +114,66 @@ class WellnessRecordMapperTest {
         val bodyFat = weightRecords.filterIsInstance<BodyFatRecord>().single()
         assertEquals(72.5, weight.weight.inKilograms, 0.01)
         assertEquals(18.4, bodyFat.percentage.value, 0.01)
+    }
+
+    @Test
+    fun `maps resting hr vo2 max hrv hydration and extra garmin body composition records`() {
+        val day = LocalDate.parse("2026-03-09")
+        val dailyHr = GarminDailyHeartRate(
+            calendarDate = day,
+            samples = emptyList(),
+            zoneOffset = ZoneOffset.ofHours(8),
+            restingHeartRate = 52L,
+        )
+        val rhr = WellnessRecordMapper.restingHeartRateToRecord(dailyHr, version = 10L, fallbackZone = zone)!!
+        assertEquals(52L, rhr.beatsPerMinute)
+        assertEquals("garmin-rhr-2026-03-09", rhr.metadata.clientRecordId)
+        assertEquals(ZoneOffset.ofHours(8), rhr.zoneOffset)
+
+        val vo2Records = WellnessRecordMapper.vo2MaxToRecords(
+            listOf(GarminVo2MaxEntry(day, 48.3, "RUNNING")),
+            version = 10L,
+            fallbackZone = zone,
+        )
+        val vo2 = vo2Records.filterIsInstance<Vo2MaxRecord>().single()
+        assertEquals(48.3, vo2.vo2MillilitersPerMinuteKilogram, 0.01)
+        assertEquals("garmin-vo2max-2026-03-09-running", vo2.metadata.clientRecordId)
+
+        val hrvRecords = WellnessRecordMapper.hrvToRecords(
+            listOf(GarminHrvEntry(day, 64.5)),
+            version = 10L,
+            fallbackZone = zone,
+        )
+        val hrv = hrvRecords.filterIsInstance<HeartRateVariabilityRmssdRecord>().single()
+        assertEquals(64.5, hrv.heartRateVariabilityMillis, 0.01)
+        assertEquals("garmin-hrv-2026-03-09", hrv.metadata.clientRecordId)
+
+        val hydrationRecords = WellnessRecordMapper.hydrationToRecords(
+            listOf(GarminHydrationEntry(day, 2250.0)),
+            version = 10L,
+            fallbackZone = zone,
+        )
+        val hydration = hydrationRecords.filterIsInstance<HydrationRecord>().single()
+        assertEquals(2.25, hydration.volume.inLiters, 0.001)
+        assertEquals("garmin-hydration-2026-03-09", hydration.metadata.clientRecordId)
+
+        val weightRecords = WellnessRecordMapper.weightsToRecords(
+            listOf(
+                GarminWeightEntry(
+                    time = Instant.parse("2026-03-09T00:00:00Z"),
+                    weightGrams = 72500.0,
+                    bodyFatPercent = 18.4,
+                    zoneOffset = ZoneOffset.ofHours(8),
+                    boneMassGrams = 3100.0,
+                    bodyWaterPercent = 58.0,
+                    muscleMassGrams = 56200.0,
+                ),
+            ),
+            version = 10L,
+            fallbackZone = zone,
+        )
+        assertEquals(3.1, weightRecords.filterIsInstance<BoneMassRecord>().single().mass.inKilograms, 0.01)
+        assertEquals(42.05, weightRecords.filterIsInstance<BodyWaterMassRecord>().single().mass.inKilograms, 0.05)
+        assertEquals(59.16, weightRecords.filterIsInstance<LeanBodyMassRecord>().single().mass.inKilograms, 0.1)
     }
 }

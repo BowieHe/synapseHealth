@@ -96,6 +96,7 @@
     <string name="record_detail_activities">ワークアウト：%1$d 件取得、%2$d 件書き込み%3$s</string>
     <string name="record_detail_skipped"> · スキップ: %1$s</string>
     <string name="record_detail_wellness">健康データ：睡眠 %1$d 件 · 心拍 %2$d 日 · SpO2 %3$d 件 · 体重 %4$d 件</string>
+    <string name="record_detail_wellness_extra">追加指標：安静時心拍 %1$d 日 · VO2 Max %2$d 件 · HRV %3$d 日 · 水分 %4$d 日</string>
 
     <!-- Messages & errors -->
     <string name="msg_key_saved">API キーを保存しました。</string>

@@ -96,6 +96,7 @@
     <string name="record_detail_activities">运动记录：读取 %1$d 条，写入 %2$d 条%3$s</string>
     <string name="record_detail_skipped"> · 跳过: %1$s</string>
     <string name="record_detail_wellness">日常健康：睡眠 %1$d 条 · 心率 %2$d 天 · 血氧 %3$d 条 · 体重 %4$d 条</string>
+    <string name="record_detail_wellness_extra">扩展指标：静息心率 %1$d 天 · 最大摄氧量 %2$d 条 · HRV %3$d 天 · 饮水 %4$d 天</string>
 
     <!-- Messages & errors -->
     <string name="msg_key_saved">密钥已保存。</string>

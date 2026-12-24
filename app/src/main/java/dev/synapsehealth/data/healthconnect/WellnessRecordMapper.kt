@@ -1,18 +1,29 @@
 package dev.synapsehealth.data.healthconnect
 
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.BodyWaterMassRecord
+import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.HydrationRecord
+import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
+import androidx.health.connect.client.units.Volume
 import dev.synapsehealth.data.garmin.GarminDailyHeartRate
 import dev.synapsehealth.data.garmin.GarminDailySpO2
+import dev.synapsehealth.data.garmin.GarminHrvEntry
+import dev.synapsehealth.data.garmin.GarminHydrationEntry
 import dev.synapsehealth.data.garmin.GarminSleepSummary
+import dev.synapsehealth.data.garmin.GarminVo2MaxEntry
 import dev.synapsehealth.data.garmin.GarminWeightEntry
 import java.time.Duration
 import java.time.Instant
@@ -104,6 +115,98 @@ object WellnessRecordMapper {
         )
     }
 
+    fun restingHeartRateToRecord(
+        daily: GarminDailyHeartRate,
+        version: Long,
+        fallbackZone: ZoneId,
+    ): RestingHeartRateRecord? {
+        val bpm = daily.restingHeartRate?.takeIf { it in 20L..220L } ?: return null
+        val time = daily.calendarDate.atTime(6, 0).atZone(fallbackZone).toInstant()
+        val offset = daily.zoneOffset ?: fallbackZone.rules.getOffset(time)
+        return RestingHeartRateRecord(
+            time = time,
+            zoneOffset = offset,
+            beatsPerMinute = bpm,
+            metadata = Metadata.autoRecorded(
+                device = garminDevice,
+                clientRecordId = "garmin-rhr-${daily.calendarDate}",
+                clientRecordVersion = version,
+            ),
+        )
+    }
+
+    fun vo2MaxToRecords(
+        entries: List<GarminVo2MaxEntry>,
+        version: Long,
+        fallbackZone: ZoneId,
+    ): List<Vo2MaxRecord> = entries
+        .filter { it.vo2Max in 10.0..100.0 }
+        .distinctBy { it.calendarDate to (it.sport?.lowercase() ?: "generic") }
+        .map { entry ->
+            val time = entry.calendarDate.atTime(12, 0).atZone(fallbackZone).toInstant()
+            val offset = fallbackZone.rules.getOffset(time)
+            val sportKey = entry.sport?.lowercase()?.ifBlank { "generic" } ?: "generic"
+            Vo2MaxRecord(
+                time = time,
+                zoneOffset = offset,
+                vo2MillilitersPerMinuteKilogram = entry.vo2Max,
+                measurementMethod = Vo2MaxRecord.MEASUREMENT_METHOD_OTHER,
+                metadata = Metadata.autoRecorded(
+                    device = garminDevice,
+                    clientRecordId = "garmin-vo2max-${entry.calendarDate}-$sportKey",
+                    clientRecordVersion = version,
+                ),
+            )
+        }
+
+    fun hrvToRecords(
+        entries: List<GarminHrvEntry>,
+        version: Long,
+        fallbackZone: ZoneId,
+    ): List<HeartRateVariabilityRmssdRecord> = entries
+        .filter { it.lastNightAvgMs in 1.0..200.0 }
+        .distinctBy { it.calendarDate }
+        .map { entry ->
+            val time = entry.calendarDate.atTime(6, 0).atZone(fallbackZone).toInstant()
+            val offset = fallbackZone.rules.getOffset(time)
+            HeartRateVariabilityRmssdRecord(
+                time = time,
+                zoneOffset = offset,
+                heartRateVariabilityMillis = entry.lastNightAvgMs,
+                metadata = Metadata.autoRecorded(
+                    device = garminDevice,
+                    clientRecordId = "garmin-hrv-${entry.calendarDate}",
+                    clientRecordVersion = version,
+                ),
+            )
+        }
+
+    fun hydrationToRecords(
+        entries: List<GarminHydrationEntry>,
+        version: Long,
+        fallbackZone: ZoneId,
+    ): List<HydrationRecord> = entries
+        .filter { it.valueInMl in 1.0..20_000.0 }
+        .distinctBy { it.calendarDate }
+        .map { entry ->
+            val start = entry.calendarDate.atStartOfDay(fallbackZone).toInstant()
+            val end = entry.calendarDate.plusDays(1).atStartOfDay(fallbackZone).toInstant()
+            val startOffset = fallbackZone.rules.getOffset(start)
+            val endOffset = fallbackZone.rules.getOffset(end)
+            HydrationRecord(
+                startTime = start,
+                startZoneOffset = startOffset,
+                endTime = end,
+                endZoneOffset = endOffset,
+                volume = Volume.milliliters(entry.valueInMl),
+                metadata = Metadata.autoRecorded(
+                    device = garminDevice,
+                    clientRecordId = "garmin-hydration-${entry.calendarDate}",
+                    clientRecordVersion = version,
+                ),
+            )
+        }
+
     fun dailySpO2ToRecords(
         daily: GarminDailySpO2,
         version: Long,
@@ -135,6 +238,7 @@ object WellnessRecordMapper {
         for (entry in entries.distinctBy { it.time }) {
             if (entry.weightGrams !in 1_000.0..500_000.0) continue
             val offset = entry.zoneOffset ?: fallbackZone.rules.getOffset(entry.time)
+            val ts = entry.time.epochSecond
             records.add(
                 WeightRecord(
                     time = entry.time,
@@ -142,12 +246,13 @@ object WellnessRecordMapper {
                     weight = Mass.grams(entry.weightGrams),
                     metadata = Metadata.autoRecorded(
                         device = garminDevice,
-                        clientRecordId = "garmin-weight-${entry.time.epochSecond}",
+                        clientRecordId = "garmin-weight-$ts",
                         clientRecordVersion = version,
                     ),
                 ),
             )
-            entry.bodyFatPercent?.takeIf { it in 1.0..99.0 }?.let { bodyFat ->
+            val bodyFat = entry.bodyFatPercent?.takeIf { it in 1.0..99.0 }
+            if (bodyFat != null) {
                 records.add(
                     BodyFatRecord(
                         time = entry.time,
@@ -155,11 +260,57 @@ object WellnessRecordMapper {
                         percentage = Percentage(bodyFat),
                         metadata = Metadata.autoRecorded(
                             device = garminDevice,
-                            clientRecordId = "garmin-body-fat-${entry.time.epochSecond}",
+                            clientRecordId = "garmin-body-fat-$ts",
                             clientRecordVersion = version,
                         ),
                     ),
                 )
+                val leanMassGrams = entry.weightGrams * (1.0 - bodyFat / 100.0)
+                if (leanMassGrams in 1_000.0..500_000.0) {
+                    records.add(
+                        LeanBodyMassRecord(
+                            time = entry.time,
+                            zoneOffset = offset,
+                            mass = Mass.grams(leanMassGrams),
+                            metadata = Metadata.autoRecorded(
+                                device = garminDevice,
+                                clientRecordId = "garmin-lbm-$ts",
+                                clientRecordVersion = version,
+                            ),
+                        ),
+                    )
+                }
+            }
+            entry.boneMassGrams?.takeIf { it in 100.0..20_000.0 }?.let { boneGrams ->
+                records.add(
+                    BoneMassRecord(
+                        time = entry.time,
+                        zoneOffset = offset,
+                        mass = Mass.grams(boneGrams),
+                        metadata = Metadata.autoRecorded(
+                            device = garminDevice,
+                            clientRecordId = "garmin-bone-mass-$ts",
+                            clientRecordVersion = version,
+                        ),
+                    ),
+                )
+            }
+            entry.bodyWaterPercent?.takeIf { it in 1.0..99.0 }?.let { waterPct ->
+                val waterMassGrams = entry.weightGrams * (waterPct / 100.0)
+                if (waterMassGrams in 1_000.0..400_000.0) {
+                    records.add(
+                        BodyWaterMassRecord(
+                            time = entry.time,
+                            zoneOffset = offset,
+                            mass = Mass.grams(waterMassGrams),
+                            metadata = Metadata.autoRecorded(
+                                device = garminDevice,
+                                clientRecordId = "garmin-body-water-$ts",
+                                clientRecordVersion = version,
+                            ),
+                        ),
+                    )
+                }
             }
         }
         return records

@@ -96,6 +96,7 @@
     <string name="record_detail_activities">運動記錄：讀取 %1$d 筆，寫入 %2$d 筆%3$s</string>
     <string name="record_detail_skipped"> · 略過: %1$s</string>
     <string name="record_detail_wellness">日常健康：睡眠 %1$d 筆 · 心率 %2$d 天 · 血氧 %3$d 筆 · 體重 %4$d 筆</string>
+    <string name="record_detail_wellness_extra">擴充指標：靜息心率 %1$d 天 · 最大攝氧量 %2$d 筆 · HRV %3$d 天 · 飲水 %4$d 天</string>
 
     <!-- Messages & errors -->
     <string name="msg_key_saved">金鑰已儲存。</string>

@@ -3,7 +3,10 @@ package dev.synapsehealth.domain
 import androidx.health.connect.client.records.Record
 import dev.synapsehealth.data.garmin.GarminDailyHeartRate
 import dev.synapsehealth.data.garmin.GarminDailySpO2
+import dev.synapsehealth.data.garmin.GarminHrvEntry
+import dev.synapsehealth.data.garmin.GarminHydrationEntry
 import dev.synapsehealth.data.garmin.GarminSleepSummary
+import dev.synapsehealth.data.garmin.GarminVo2MaxEntry
 import dev.synapsehealth.data.garmin.GarminWeightEntry
 import dev.synapsehealth.data.healthconnect.WellnessRecordMapper
 import java.time.LocalDate
@@ -25,6 +28,18 @@ fun interface WeightRangeSource {
     suspend fun fetch(start: LocalDate, endInclusive: LocalDate): List<GarminWeightEntry>
 }
 
+fun interface Vo2MaxRangeSource {
+    suspend fun fetch(start: LocalDate, endInclusive: LocalDate): List<GarminVo2MaxEntry>
+}
+
+fun interface HrvRangeSource {
+    suspend fun fetch(start: LocalDate, endInclusive: LocalDate): List<GarminHrvEntry>
+}
+
+fun interface HydrationRangeSource {
+    suspend fun fetch(start: LocalDate, endInclusive: LocalDate): List<GarminHydrationEntry>
+}
+
 fun interface WellnessSink {
     suspend fun write(records: List<Record>)
 }
@@ -40,6 +55,10 @@ data class WellnessSyncSummary(
     val heartRateDays: Int,
     val spo2Readings: Int,
     val weightEntries: Int,
+    val restingHrDays: Int = 0,
+    val vo2MaxEntries: Int = 0,
+    val hrvDays: Int = 0,
+    val hydrationDays: Int = 0,
 )
 
 class WellnessSyncCoordinator(
@@ -49,6 +68,9 @@ class WellnessSyncCoordinator(
     private val weightSource: WeightRangeSource,
     private val sink: WellnessSink,
     private val progress: WellnessSyncProgress,
+    private val vo2MaxSource: Vo2MaxRangeSource = Vo2MaxRangeSource { _, _ -> emptyList() },
+    private val hrvSource: HrvRangeSource = HrvRangeSource { _, _ -> emptyList() },
+    private val hydrationSource: HydrationRangeSource = HydrationRangeSource { _, _ -> emptyList() },
     private val pace: suspend () -> Unit = {},
 ) {
     suspend fun sync(start: LocalDate, endInclusive: LocalDate, zone: ZoneId): WellnessSyncSummary {
@@ -58,8 +80,12 @@ class WellnessSyncCoordinator(
 
         var sleepSessions = 0
         var heartRateDays = 0
+        var restingHrDays = 0
         var spo2Readings = 0
         var weightEntries = 0
+        var vo2MaxEntries = 0
+        var hrvDays = 0
+        var hydrationDays = 0
 
         val rangeVersion = progress.reserveVersion()
         val sleepRecords = sleepSource.fetch(next, endInclusive)
@@ -76,6 +102,27 @@ class WellnessSyncCoordinator(
             sink.write(weightRecords)
             weightEntries += weights.size
         }
+        pace()
+
+        val vo2Records = WellnessRecordMapper.vo2MaxToRecords(vo2MaxSource.fetch(next, endInclusive), rangeVersion, zone)
+        if (vo2Records.isNotEmpty()) {
+            sink.write(vo2Records)
+            vo2MaxEntries += vo2Records.size
+        }
+        pace()
+
+        val hrvRecords = WellnessRecordMapper.hrvToRecords(hrvSource.fetch(next, endInclusive), rangeVersion, zone)
+        if (hrvRecords.isNotEmpty()) {
+            sink.write(hrvRecords)
+            hrvDays += hrvRecords.size
+        }
+        pace()
+
+        val hydrationRecords = WellnessRecordMapper.hydrationToRecords(hydrationSource.fetch(next, endInclusive), rangeVersion, zone)
+        if (hydrationRecords.isNotEmpty()) {
+            sink.write(hydrationRecords)
+            hydrationDays += hydrationRecords.size
+        }
 
         var day = next
         while (!day.isAfter(endInclusive)) {
@@ -87,6 +134,10 @@ class WellnessSyncCoordinator(
                 WellnessRecordMapper.dailyHeartRateToRecord(dailyHr, dayVersion, zone)?.let { record ->
                     dayRecords.add(record)
                     heartRateDays++
+                }
+                WellnessRecordMapper.restingHeartRateToRecord(dailyHr, dayVersion, zone)?.let { rhr ->
+                    dayRecords.add(rhr)
+                    restingHrDays++
                 }
             }
             pace()
@@ -111,6 +162,10 @@ class WellnessSyncCoordinator(
             heartRateDays = heartRateDays,
             spo2Readings = spo2Readings,
             weightEntries = weightEntries,
+            restingHrDays = restingHrDays,
+            vo2MaxEntries = vo2MaxEntries,
+            hrvDays = hrvDays,
+            hydrationDays = hydrationDays,
         )
     }
 }

@@ -2,12 +2,16 @@ package dev.synapsehealth.data.healthconnect
 
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.CyclingPedalingCadenceRecord
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.PowerRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SpeedRecord
+import androidx.health.connect.client.records.StepsCadenceRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import dev.synapsehealth.data.garmin.GarminActivity
 
@@ -33,10 +37,14 @@ class HealthConnectActivityGateway(private val client: HealthConnectClient) : Ac
         val REQUIRED_WRITE_PERMISSIONS = setOf(
             HealthPermission.getWritePermission(ExerciseSessionRecord::class),
             HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
+            HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
             HealthPermission.getWritePermission(DistanceRecord::class),
+            HealthPermission.getWritePermission(ElevationGainedRecord::class),
             HealthPermission.getWritePermission(HeartRateRecord::class),
             HealthPermission.getWritePermission(SpeedRecord::class),
             HealthPermission.getWritePermission(PowerRecord::class),
+            HealthPermission.getWritePermission(StepsCadenceRecord::class),
+            HealthPermission.getWritePermission(CyclingPedalingCadenceRecord::class),
         )
         val ALL_WRITE_PERMISSIONS = REQUIRED_WRITE_PERMISSIONS + ROUTE_WRITE_PERMISSION
     }

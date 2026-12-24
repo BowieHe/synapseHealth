@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Flexoki green-850: dual clockwise sync arcs -->
+    <path
+        android:pathData="M27.57,46.42 A27.5,27.5 0 0,1 79.84,44.59"
+        android:strokeColor="#313D07"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M82.45,38.32 L79.84,44.59 L73.81,41.47"
+        android:strokeColor="#313D07"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M80.43,61.58 A27.5,27.5 0 0,1 28.16,63.41"
+        android:strokeColor="#313D07"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M25.55,69.68 L28.16,63.41 L34.19,66.53"
+        android:strokeColor="#313D07"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Flexoki green-500: center heartbeat pulse -->
+    <path
+        android:pathData="M28.5,54 L39.5,54 L43.2,60.2 L49.4,35.8 L56.2,71.2 L62.0,48.8 L65.8,54 L79.5,54"
+        android:strokeColor="#768D21"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="512" height="512" role="img" aria-label="Garmin Health Sync Logo">
+  <!-- Flexoki Green tonal palette: green-50 / green-850 / green-500 -->
+  <rect x="18" y="18" width="72" height="72" rx="18" fill="#EDEECF" />
+
+  <!-- Dual sync ring (refined 4.2 stroke, inside Adaptive Icon 108x108 safe zone) -->
+  <g fill="none" stroke="#313D07" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 27.57 46.42 A 27.5 27.5 0 0 1 79.84 44.59" />
+    <path d="M 82.45 38.32 L 79.84 44.59 L 73.81 41.47" />
+
+    <path d="M 80.43 61.58 A 27.5 27.5 0 0 1 28.16 63.41" />
+    <path d="M 25.55 69.68 L 28.16 63.41 L 34.19 66.53" />
+  </g>
+
+  <!-- Center heartbeat pulse (larger, focal hero) -->
+  <path
+    d="M 28.5 54 L 39.5 54 L 43.2 60.2 L 49.4 35.8 L 56.2 71.2 L 62.0 48.8 L 65.8 54 L 79.5 54"
+    fill="none"
+    stroke="#768D21"
+    stroke-width="4.6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

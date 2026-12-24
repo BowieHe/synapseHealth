@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "SynapseHealth"
-include(":app")
+include(":app", ":scale")

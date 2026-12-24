@@ -70,6 +70,8 @@ class ScaleDriverRegistry(
             listOf(
                 { dev.synapsehealth.scale.drivers.AfuA1Driver() },
                 { dev.synapsehealth.scale.drivers.AfuB1Driver() },
+                { dev.synapsehealth.scale.drivers.MiScaleS400Driver() },
+                { dev.synapsehealth.scale.drivers.MiScaleDriver() },
             ),
         )
     }

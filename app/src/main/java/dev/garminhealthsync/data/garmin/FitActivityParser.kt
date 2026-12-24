@@ -6,6 +6,8 @@ import com.garmin.fit.RecordMesgListener
 import dev.garminhealthsync.data.healthconnect.GarminActivityDetail
 import dev.garminhealthsync.data.healthconnect.GarminHeartRateSample
 import dev.garminhealthsync.data.healthconnect.GarminLocationSample
+import dev.garminhealthsync.data.healthconnect.GarminPowerSample
+import dev.garminhealthsync.data.healthconnect.GarminSpeedSample
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.util.zip.ZipInputStream
@@ -17,6 +19,8 @@ object FitActivityParser {
         if (rawBytes.isEmpty()) return GarminActivityDetail()
         val fitBytes = extractFitBytes(rawBytes) ?: return GarminActivityDetail()
         val heartRates = mutableListOf<GarminHeartRateSample>()
+        val speeds = mutableListOf<GarminSpeedSample>()
+        val powers = mutableListOf<GarminPowerSample>()
         val locations = mutableListOf<GarminLocationSample>()
 
         val decode = Decode()
@@ -26,6 +30,16 @@ object FitActivityParser {
             mesg.heartRate?.toLong()?.takeIf { it in 1L..300L }?.let { bpm ->
                 heartRates.add(GarminHeartRateSample(time = time, bpm = bpm))
             }
+            (mesg.enhancedSpeed ?: mesg.speed)?.toDouble()
+                ?.takeIf { it.isFinite() && it in 0.0..100.0 }
+                ?.let { mps ->
+                    speeds.add(GarminSpeedSample(time = time, metersPerSecond = mps))
+                }
+            mesg.power?.toDouble()
+                ?.takeIf { it.isFinite() && it in 0.0..10_000.0 }
+                ?.let { watts ->
+                    powers.add(GarminPowerSample(time = time, watts = watts))
+                }
             val lat = mesg.positionLat
             val lon = mesg.positionLong
             if (lat != null && lon != null) {
@@ -52,6 +66,8 @@ object FitActivityParser {
         }
         return GarminActivityDetail(
             heartRateSamples = heartRates,
+            speedSamples = speeds,
+            powerSamples = powers,
             routeLocations = locations,
         )
     }

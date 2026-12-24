@@ -21,6 +21,8 @@ interface ActivitySyncProgress {
     fun readNextDay(): LocalDate?
     fun saveNextDay(day: LocalDate)
     fun reserveVersion(): Long
+    fun readSyncedFingerprints(): Map<Long, String> = emptyMap()
+    fun saveSyncedFingerprints(fingerprints: Map<Long, String>) {}
 }
 
 data class ActivitySyncSummary(
@@ -39,10 +41,11 @@ class ActivitySyncCoordinator(
     suspend fun sync(start: LocalDate, endInclusive: LocalDate): ActivitySyncSummary {
         require(!endInclusive.isBefore(start))
         var next = progress.readNextDay()?.coerceAtLeast(start) ?: start
-        next = next.coerceAtMost(endInclusive.minusDays(2).coerceAtLeast(start))
+        next = next.coerceAtMost(endInclusive.minusDays(1).coerceAtLeast(start))
         var fetched = 0
         var written = 0
         val skippedTypes = linkedSetOf<String>()
+        val syncedFingerprints = progress.readSyncedFingerprints().toMutableMap()
 
         while (!next.isAfter(endInclusive)) {
             val end = next.plusDays(27).coerceAtMost(endInclusive)
@@ -50,27 +53,27 @@ class ActivitySyncCoordinator(
             while (true) {
                 val page = pageSource.fetchPage(next, end, offset)
                 fetched += page.size
-                val supported = mutableListOf<GarminActivity>()
+                val toSync = mutableListOf<Pair<GarminActivity, String>>()
                 for (item in page) {
                     if (ActivityRecordMapper.mapExerciseType(item.typeKey) != null) {
-                        supported.add(item)
+                        val fp = fingerprint(item)
+                        if (syncedFingerprints[item.id] != fp) {
+                            toSync.add(item to fp)
+                        }
                     } else {
                         skippedTypes.add(item.typeKey)
                     }
                 }
-                val enriched = supported.map { activity ->
-                    val detail = if (ActivityRecordMapper.isOutdoorRunning(activity.typeKey)) {
-                        pace()
-                        detailSource.fetchDetail(activity.id)
-                    } else {
-                        null
-                    }
-                    activity to detail
+                val enriched = toSync.mapIndexed { idx, (activity, _) ->
+                    if (idx > 0) pace()
+                    activity to detailSource.fetchDetail(activity.id)
                 }
                 if (enriched.isNotEmpty()) {
                     val version = progress.reserveVersion()
                     sink.write(enriched, version)
                     written += enriched.size
+                    toSync.forEach { (activity, fp) -> syncedFingerprints[activity.id] = fp }
+                    progress.saveSyncedFingerprints(syncedFingerprints)
                 }
                 if (page.size < PAGE_SIZE) break
                 offset += page.size
@@ -82,6 +85,9 @@ class ActivitySyncCoordinator(
         }
         return ActivitySyncSummary(fetched = fetched, written = written, skippedTypes = skippedTypes)
     }
+
+    private fun fingerprint(activity: GarminActivity): String =
+        "${activity.typeKey}|${activity.start.epochSecond}|${activity.durationSeconds}|${activity.elapsedSeconds}|${activity.distanceMeters}|${activity.calories}"
 
     private companion object {
         const val PAGE_SIZE = 99

@@ -25,6 +25,8 @@ class FitActivityParserTest {
                 RecordMesg().apply {
                     timestamp = DateTime(Date.from(t1))
                     heartRate = 148
+                    enhancedSpeed = 3.2f
+                    power = 240
                     positionLat = 476926960 // ~39.96 deg
                     positionLong = 1388101632 // ~116.35 deg
                     altitude = 52.0f
@@ -34,6 +36,8 @@ class FitActivityParserTest {
                 RecordMesg().apply {
                     timestamp = DateTime(Date.from(t2))
                     heartRate = 156
+                    speed = 3.5f
+                    power = 265
                     positionLat = 476928000
                     positionLong = 1388102000
                     altitude = 53.0f
@@ -55,6 +59,12 @@ class FitActivityParserTest {
             assertEquals(2, detail.heartRateSamples.size)
             assertEquals(148L, detail.heartRateSamples[0].bpm)
             assertEquals(156L, detail.heartRateSamples[1].bpm)
+            assertEquals(2, detail.speedSamples.size)
+            assertEquals(3.2, detail.speedSamples[0].metersPerSecond, 0.01)
+            assertEquals(3.5, detail.speedSamples[1].metersPerSecond, 0.01)
+            assertEquals(2, detail.powerSamples.size)
+            assertEquals(240.0, detail.powerSamples[0].watts, 0.01)
+            assertEquals(265.0, detail.powerSamples[1].watts, 0.01)
             assertEquals(2, detail.routeLocations.size)
             assertEquals(39.96, detail.routeLocations[0].latitude, 0.05)
             assertEquals(116.35, detail.routeLocations[0].longitude, 0.05)

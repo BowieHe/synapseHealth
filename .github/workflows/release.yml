@@ -82,18 +82,18 @@ jobs:
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RELEASE_KEYSTORE_PATH"
             trap 'rm -f "$RELEASE_KEYSTORE_PATH"' EXIT
             ./gradlew assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk "dist/garmin-health-sync-${TAG}.apk"
+            cp app/build/outputs/apk/release/app-release.apk "dist/synapsehealth-${TAG}.apk"
           else
             echo "::notice::Release signing secrets not configured; building installable debug APK instead."
             ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk "dist/garmin-health-sync-${TAG}-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/synapsehealth-${TAG}-debug.apk"
           fi
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v7
         with:
-          name: garmin-health-sync-${{ steps.meta.outputs.tag }}
+          name: synapsehealth-${{ steps.meta.outputs.tag }}
           path: dist/*
 
       - name: Publish or update GitHub Release

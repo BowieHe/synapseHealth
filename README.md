@@ -1,16 +1,15 @@
 <div align="center">
 
-<img src="docs/logo-pulse-sync.svg" alt="Garmin Health Sync" width="120" height="120" />
+<img src="docs/logo-pulse-sync.svg" alt="SynapseHealth" width="120" height="120" />
 
-<h1>Garmin Health Sync</h1>
+<h1>SynapseHealth</h1>
 
-[![Android](https://img.shields.io/badge/Android-9.0%2B%20(API%2028%2B)-66800B?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/)
+[![Android](https://img.shields.io/badge/Android-12%2B%20(API%2031%2B)-66800B?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-1.9%20%2F%20Compose-24837B?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Health Connect](https://img.shields.io/badge/Health%20Connect-1.1.0-205EA6?style=flat-square&logo=google&logoColor=white)](https://developer.android.com/health-and-fitness/health-connect)
-[![Release](https://img.shields.io/github/v/release/BowieHe/garmin-health-sync?style=flat-square&color=768D21)](https://github.com/BowieHe/garmin-health-sync/releases/latest)
-[![APK](https://img.shields.io/badge/Release%20APK-~2.6%20MB-313D07?style=flat-square)](https://github.com/BowieHe/garmin-health-sync/releases/latest)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-313D07?style=flat-square)](LICENSE)
 
-**A lightweight, serverless, low-power Android bridge from Garmin Connect to Health Connect & Samsung Health.**
+**A lightweight, serverless, local-first Android health bridge syncing Garmin Connect & BLE body scales into Android Health Connect & Samsung Health.**
 
 </div>
 

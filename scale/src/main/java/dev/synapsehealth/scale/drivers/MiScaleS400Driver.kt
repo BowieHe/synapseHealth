@@ -36,6 +36,7 @@ class MiScaleS400Driver : BroadcastScaleDriver {
     private var pendingLowOhm: Double? = null
     private var pendingHeartRate: Int? = null
     private var pendingAtMs: Long? = null
+    private var consecutiveDecryptFailures = 0
     private var warnedMissingKey = false
     private var published = false
 
@@ -49,6 +50,7 @@ class MiScaleS400Driver : BroadcastScaleDriver {
         pendingLowOhm = null
         pendingHeartRate = null
         pendingAtMs = null
+        consecutiveDecryptFailures = 0
         warnedMissingKey = false
         published = false
     }
@@ -70,13 +72,22 @@ class MiScaleS400Driver : BroadcastScaleDriver {
         }
 
         val serviceData = extractServiceData(packet) ?: return emptyList()
-        val decoded = decryptPacket(serviceData, packet.macAddress, bindKey) ?: return emptyList()
+        val decoded = decryptPacket(serviceData, packet.macAddress, bindKey)
+        if (decoded == null) {
+            consecutiveDecryptFailures++
+            if (consecutiveDecryptFailures >= AUTH_FAILURE_THRESHOLD && !warnedMissingKey) {
+                warnedMissingKey = true
+                return listOf(ScaleSessionEvent.ConfigRequired("bind_key"))
+            }
+            return emptyList()
+        }
+        consecutiveDecryptFailures = 0
 
         if (decoded.weightKg > 0.0) {
             pendingWeightKg = decoded.weightKg
             pendingLowOhm = decoded.impedanceLowOhm
             pendingHeartRate = decoded.heartRateBpm
-            pendingAtMs = nowMs
+            if (pendingAtMs == null) pendingAtMs = nowMs
             return listOf(ScaleSessionEvent.MeasuringImpedance(decoded.weightKg))
         }
 
@@ -89,6 +100,23 @@ class MiScaleS400Driver : BroadcastScaleDriver {
                     weightKg = weight,
                     impedanceOhm = pendingLowOhm ?: highOhm,
                     secondaryImpedanceOhm = if (pendingLowOhm != null) highOhm else null,
+                    heartRateBpm = pendingHeartRate,
+                ),
+            ),
+        )
+    }
+
+    override fun onTimeout(nowMs: Long): List<ScaleSessionEvent> {
+        if (published) return emptyList()
+        val weight = pendingWeightKg ?: return emptyList()
+        val startedAt = pendingAtMs ?: return emptyList()
+        if (nowMs - startedAt < PACKET_B_WAIT_MS) return emptyList()
+        published = true
+        return listOf(
+            ScaleSessionEvent.Completed(
+                ScaleReading(
+                    weightKg = weight,
+                    impedanceOhm = pendingLowOhm,
                     heartRateBpm = pendingHeartRate,
                 ),
             ),
@@ -114,6 +142,8 @@ class MiScaleS400Driver : BroadcastScaleDriver {
 
         private const val BIND_KEY_HEX_LENGTH = 32
         private const val WEIGHT_MASK = 0x7FF
+        private const val PACKET_B_WAIT_MS = 10_000L
+        private const val AUTH_FAILURE_THRESHOLD = 3
         private val AAD = byteArrayOf(0x11)
         private val KNOWN_PATTERNS = listOf("SCALE S400", "XMTZC14HM")
 

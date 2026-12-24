@@ -220,7 +220,7 @@ class PersonalApiService(
             "Bearer $token",
         ) ?: return null
         val json = JSONObject(response)
-        val values = json.optJSONArray("heartRateValues") ?: return null
+        val values = json.optJSONArray("heartRateValues")
         val descriptors = json.optJSONArray("heartRateValueDescriptors")
         var timeIdx = 0
         var bpmIdx = 1
@@ -234,22 +234,25 @@ class PersonalApiService(
             }
         }
         val samples = mutableListOf<GarminHeartRateSample>()
-        for (i in 0 until values.length()) {
-            val row = values.optJSONArray(i) ?: continue
-            if (row.length() <= maxOf(timeIdx, bpmIdx)) continue
-            if (row.isNull(timeIdx) || row.isNull(bpmIdx)) continue
-            val time = parseTimestamp(row.opt(timeIdx)) ?: continue
-            val bpm = (row.opt(bpmIdx) as? Number)?.toLong() ?: continue
-            if (bpm in 1L..300L) samples.add(GarminHeartRateSample(time = time, bpm = bpm))
+        if (values != null) {
+            for (i in 0 until values.length()) {
+                val row = values.optJSONArray(i) ?: continue
+                if (row.length() <= maxOf(timeIdx, bpmIdx)) continue
+                if (row.isNull(timeIdx) || row.isNull(bpmIdx)) continue
+                val time = parseTimestamp(row.opt(timeIdx)) ?: continue
+                val bpm = (row.opt(bpmIdx) as? Number)?.toLong() ?: continue
+                if (bpm in 1L..300L) samples.add(GarminHeartRateSample(time = time, bpm = bpm))
+            }
         }
-        if (samples.isEmpty() && json.optionalLong("restingHeartRate")?.takeIf { it in 20L..220L } == null) return null
+        val restingHr = json.optionalLong("restingHeartRate")?.takeIf { it in 20L..220L }
+        if (samples.isEmpty() && restingHr == null) return null
         val gmtStart = parseTimestamp(json.opt("startTimestampGMT"))
         val localStart = parseTimestamp(json.opt("startTimestampLocal"))
         return GarminDailyHeartRate(
             calendarDate = date,
             samples = samples,
             zoneOffset = resolveOffset(gmtStart, localStart),
-            restingHeartRate = json.optionalLong("restingHeartRate")?.takeIf { it in 20L..220L },
+            restingHeartRate = restingHr,
         )
     }
 

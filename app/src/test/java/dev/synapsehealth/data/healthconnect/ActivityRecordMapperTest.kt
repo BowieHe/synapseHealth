@@ -130,6 +130,8 @@ class ActivityRecordMapperTest {
         assertEquals(120.5, elevation.elevation.inMeters, 0.01)
         assertEquals("garmin-activity-42-steps-cadence", stepsCadence.metadata.clientRecordId)
         assertEquals(2, stepsCadence.samples.size)
+        assertEquals(176.0, stepsCadence.samples[0].rate, 0.01)
+        assertEquals(184.0, stepsCadence.samples[1].rate, 0.01)
         assertTrue(runRecords.filterIsInstance<CyclingPedalingCadenceRecord>().isEmpty())
 
         val bikeRecords = ActivityRecordMapper.toRecords(
@@ -142,6 +144,7 @@ class ActivityRecordMapperTest {
         assertEquals(45.0, bikeElevation.elevation.inMeters, 0.01)
         assertEquals("garmin-activity-42-cycling-cadence", bikeCadence.metadata.clientRecordId)
         assertEquals(2, bikeCadence.samples.size)
+        assertEquals(88.0, bikeCadence.samples[0].revolutionsPerMinute, 0.01)
         assertTrue(bikeRecords.filterIsInstance<StepsCadenceRecord>().isEmpty())
     }
 }

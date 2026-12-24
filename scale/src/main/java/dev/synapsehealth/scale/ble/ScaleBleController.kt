@@ -55,6 +55,11 @@ interface ScaleBleCallbacks {
     fun onError(message: String)
 }
 
+/**
+ * Main-thread-confined Android 12+ BLE controller supporting both GATT and Broadcast scale drivers.
+ * All BluetoothGattCallback events are marshaled to [mainHandler] so driver state and [opQueue]
+ * are never touched concurrently from Binder threads.
+ */
 @SuppressLint("MissingPermission")
 class ScaleBleController(
     context: Context,
@@ -76,6 +81,7 @@ class ScaleBleController(
     private var activeCallbacks: ScaleBleCallbacks? = null
     private var sessionActive = false
     private var directConnectAttempted = false
+    private var pendingCloseAfterWrites = false
 
     private sealed interface GattOp {
         data class EnableNotify(val characteristic: BluetoothGattCharacteristic) : GattOp
@@ -87,17 +93,33 @@ class ScaleBleController(
 
     private val directConnectFallback = Runnable {
         if (!sessionActive) return@Runnable
+        directConnectAttempted = false
         if (gatt != null && activeDriver is GattScaleDriver) {
             closeGattOnly()
             startActiveScan()
         }
     }
 
+    private val writeGuardTimeout = Runnable {
+        if (!sessionActive && !pendingCloseAfterWrites) return@Runnable
+        opInFlight = false
+        val g = gatt
+        if (g != null) drainGattQueue(g)
+    }
+
+    private val deferredCloseTimeout = Runnable {
+        if (pendingCloseAfterWrites) {
+            pendingCloseAfterWrites = false
+            opQueue.clear()
+            opInFlight = false
+            closeGattOnly()
+        }
+    }
+
     private val timeoutTicker = object : Runnable {
         override fun run() {
             if (!sessionActive) return
-            val driver = activeDriver as? GattScaleDriver
-            if (driver != null) {
+            activeDriver?.let { driver ->
                 dispatchEvents(driver.onTimeout(System.currentTimeMillis()))
             }
             if (sessionActive) {
@@ -131,6 +153,7 @@ class ScaleBleController(
         activeDriverConfig = driverConfig
         activeCallbacks = callbacks
         directConnectAttempted = false
+        pendingCloseAfterWrites = false
 
         val rememberedDriver = remembered?.let { registry.byId(it.driverId) }
         if (remembered != null && rememberedDriver is GattScaleDriver) {
@@ -154,9 +177,13 @@ class ScaleBleController(
 
     fun stop() {
         sessionActive = false
+        pendingCloseAfterWrites = false
+        directConnectAttempted = false
         mainHandler.removeCallbacks(directConnectFallback)
         mainHandler.removeCallbacks(timeoutTicker)
         mainHandler.removeCallbacks(scanSessionTimeout)
+        mainHandler.removeCallbacks(writeGuardTimeout)
+        mainHandler.removeCallbacks(deferredCloseTimeout)
         stopScanOnly()
         closeGattOnly()
         opQueue.clear()
@@ -201,6 +228,7 @@ class ScaleBleController(
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
         btScanner.startScan(null, settings, callback)
+        mainHandler.removeCallbacks(scanSessionTimeout)
         mainHandler.postDelayed(scanSessionTimeout, SCAN_TIMEOUT_MS)
     }
 
@@ -211,7 +239,7 @@ class ScaleBleController(
             dispatchEvents(current.onAdvertisement(packet, activeDriverConfig, System.currentTimeMillis()))
             return
         }
-        if (gatt != null) return
+        if (gatt != null || current is BroadcastScaleDriver) return
 
         val matched = registry.identify(packet) ?: return
         matched.reset()
@@ -221,7 +249,7 @@ class ScaleBleController(
 
         when (matched) {
             is BroadcastScaleDriver -> {
-                mainHandler.removeCallbacks(scanSessionTimeout)
+                // Keep scanSessionTimeout armed until actual measurement progress occurs.
                 activeCallbacks?.onDeviceConnected(activeMac, activeName, matched.descriptor.id)
                 dispatchEvents(matched.onAdvertisement(packet, activeDriverConfig, System.currentTimeMillis()))
             }
@@ -241,96 +269,28 @@ class ScaleBleController(
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
-            if (!sessionActive || g != gatt) {
-                runCatching { g.close() }
-                return
-            }
-            if (status != BluetoothGatt.GATT_SUCCESS) {
-                mainHandler.post {
-                    if (!sessionActive) return@post
-                    closeGattOnly()
-                    if (directConnectAttempted) {
-                        directConnectAttempted = false
-                        startActiveScan()
-                    } else {
-                        val cb = activeCallbacks
-                        stop()
-                        cb?.onError("Bluetooth connection interrupted (status $status).")
-                    }
-                }
-                return
-            }
-            if (newState == BluetoothProfile.STATE_CONNECTED) {
-                mainHandler.removeCallbacks(directConnectFallback)
-                mainHandler.removeCallbacks(scanSessionTimeout)
-                g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
-                g.discoverServices()
-            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                mainHandler.post {
-                    if (!sessionActive) return@post
-                    closeGattOnly()
-                }
-            }
+            mainHandler.post { handleConnectionStateChange(g, status, newState) }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-            if (!sessionActive || g != gatt || status != BluetoothGatt.GATT_SUCCESS) return
-            val driver = activeDriver as? GattScaleDriver ?: return
-            val profile = activeProfile ?: return
-
-            mainHandler.post {
-                activeCallbacks?.onDeviceConnected(activeMac, activeName, driver.descriptor.id)
-            }
-
-            opQueue.clear()
-            opInFlight = false
-
-            if (driver.subscribeAllNotifiable) {
-                for (service in g.services) {
-                    for (chr in service.characteristics) {
-                        val props = chr.properties
-                        if ((props and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 ||
-                            (props and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
-                        ) {
-                            opQueue.add(GattOp.EnableNotify(chr))
-                        }
-                    }
-                }
-            } else {
-                val svc = g.getService(driver.serviceUuid)
-                for (notifyUuid in driver.notifyCharacteristicUuids) {
-                    svc?.getCharacteristic(notifyUuid)?.let { opQueue.add(GattOp.EnableNotify(it)) }
-                }
-            }
-
-            val now = Instant.now()
-            val zone = ZoneId.systemDefault()
-            val offsetQuarters = zone.rules.getOffset(now).totalSeconds / 900
-            val ageYears = profile.ageYears(LocalDate.now(zone).year)
-            driver.buildInitCommands(profile, ageYears, now.epochSecond, offsetQuarters).forEach { cmd ->
-                opQueue.add(GattOp.Write(cmd))
-            }
-            drainGattQueue(g)
+            mainHandler.post { handleServicesDiscovered(g, status) }
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-            if (!sessionActive || g != gatt) return
-            opInFlight = false
-            drainGattQueue(g)
+            mainHandler.post { handleOpFinished(g) }
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
-            if (!sessionActive || g != gatt) return
-            opInFlight = false
-            drainGattQueue(g)
+            mainHandler.post { handleOpFinished(g) }
         }
 
         @Deprecated("Deprecated in API 33")
         override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
             @Suppress("DEPRECATION")
-            val bytes = characteristic.value ?: return
-            handleNotification(characteristic.uuid, bytes)
+            val bytes = characteristic.value?.copyOf() ?: return
+            val uuid = characteristic.uuid
+            mainHandler.post { handleNotificationOnMain(g, uuid, bytes) }
         }
 
         override fun onCharacteristicChanged(
@@ -338,15 +298,117 @@ class ScaleBleController(
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray,
         ) {
-            handleNotification(characteristic.uuid, value)
+            val copy = value.copyOf()
+            val uuid = characteristic.uuid
+            mainHandler.post { handleNotificationOnMain(g, uuid, copy) }
         }
     }
 
-    private fun handleNotification(characteristicUuid: UUID, data: ByteArray) {
-        if (!sessionActive) return
+    private fun handleConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+        if (pendingCloseAfterWrites && g == gatt && newState == BluetoothProfile.STATE_DISCONNECTED) {
+            pendingCloseAfterWrites = false
+            mainHandler.removeCallbacks(deferredCloseTimeout)
+            closeGattOnly()
+            return
+        }
+        if (!sessionActive || g != gatt) {
+            runCatching { g.close() }
+            return
+        }
+        if (status != BluetoothGatt.GATT_SUCCESS) {
+            closeGattOnly()
+            if (directConnectAttempted) {
+                directConnectAttempted = false
+                mainHandler.removeCallbacks(directConnectFallback)
+                startActiveScan()
+                return
+            }
+            handleUnexpectedGattDrop("Bluetooth connection interrupted (status $status).")
+            return
+        }
+        if (newState == BluetoothProfile.STATE_CONNECTED) {
+            directConnectAttempted = false
+            mainHandler.removeCallbacks(directConnectFallback)
+            mainHandler.removeCallbacks(scanSessionTimeout)
+            g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+            g.discoverServices()
+        } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+            closeGattOnly()
+            handleUnexpectedGattDrop("Scale disconnected before measurement finished.")
+        }
+    }
+
+    private fun handleUnexpectedGattDrop(errorMessage: String) {
+        val driver = activeDriver
+        if (driver != null) {
+            val flushed = driver.onTimeout(System.currentTimeMillis() + 60_000L)
+            if (flushed.any { it is ScaleSessionEvent.Completed }) {
+                dispatchEvents(flushed)
+                return
+            }
+        }
+        val cb = activeCallbacks
+        stop()
+        cb?.onError(errorMessage)
+    }
+
+    private fun handleServicesDiscovered(g: BluetoothGatt, status: Int) {
+        if (!sessionActive || g != gatt) return
+        if (status != BluetoothGatt.GATT_SUCCESS) {
+            val cb = activeCallbacks
+            stop()
+            cb?.onError("Failed to discover scale BLE services (status $status).")
+            return
+        }
         val driver = activeDriver as? GattScaleDriver ?: return
-        val events = driver.onNotification(characteristicUuid, data.copyOf(), System.currentTimeMillis())
-        mainHandler.post { dispatchEvents(events) }
+        val profile = activeProfile ?: return
+
+        activeCallbacks?.onDeviceConnected(activeMac, activeName, driver.descriptor.id)
+
+        opQueue.clear()
+        opInFlight = false
+
+        if (driver.subscribeAllNotifiable) {
+            for (service in g.services) {
+                for (chr in service.characteristics) {
+                    val props = chr.properties
+                    if ((props and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0 ||
+                        (props and BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
+                    ) {
+                        opQueue.add(GattOp.EnableNotify(chr))
+                    }
+                }
+            }
+        } else {
+            val svc = g.getService(driver.serviceUuid)
+            for (notifyUuid in driver.notifyCharacteristicUuids) {
+                svc?.getCharacteristic(notifyUuid)?.let { opQueue.add(GattOp.EnableNotify(it)) }
+            }
+        }
+
+        val now = Instant.now()
+        val zone = ZoneId.systemDefault()
+        val offsetQuarters = zone.rules.getOffset(now).totalSeconds / 900
+        val ageYears = profile.ageYears(LocalDate.now(zone).year)
+        driver.buildInitCommands(profile, ageYears, now.epochSecond, offsetQuarters).forEach { cmd ->
+            opQueue.add(GattOp.Write(cmd))
+        }
+        drainGattQueue(g)
+    }
+
+    private fun handleOpFinished(g: BluetoothGatt) {
+        if (g != gatt) return
+        mainHandler.removeCallbacks(writeGuardTimeout)
+        opInFlight = false
+        if (sessionActive || pendingCloseAfterWrites) {
+            drainGattQueue(g)
+        }
+    }
+
+    private fun handleNotificationOnMain(g: BluetoothGatt, characteristicUuid: UUID, data: ByteArray) {
+        if (!sessionActive || g != gatt) return
+        val driver = activeDriver as? GattScaleDriver ?: return
+        dispatchEvents(driver.onNotification(characteristicUuid, data, System.currentTimeMillis()))
     }
 
     private fun dispatchEvents(events: List<ScaleSessionEvent>) {
@@ -354,8 +416,16 @@ class ScaleBleController(
         val driver = activeDriver ?: return
         for (event in events) {
             when (event) {
-                is ScaleSessionEvent.MeasuringWeight -> activeCallbacks?.onMeasuringWeight(event.liveWeightKg)
-                is ScaleSessionEvent.MeasuringImpedance -> activeCallbacks?.onMeasuringImpedance(event.lockedWeightKg)
+                is ScaleSessionEvent.MeasuringWeight -> {
+                    mainHandler.removeCallbacks(scanSessionTimeout)
+                    activeCallbacks?.onMeasuringWeight(event.liveWeightKg)
+                }
+
+                is ScaleSessionEvent.MeasuringImpedance -> {
+                    mainHandler.removeCallbacks(scanSessionTimeout)
+                    activeCallbacks?.onMeasuringImpedance(event.lockedWeightKg)
+                }
+
                 is ScaleSessionEvent.ConfigRequired -> {
                     val cb = activeCallbacks
                     val driverId = driver.descriptor.id
@@ -375,7 +445,21 @@ class ScaleBleController(
                     val mac = activeMac
                     val name = activeName
                     val driverId = driver.descriptor.id
-                    stop()
+                    val hasPendingWrites = gatt != null && (opInFlight || opQueue.isNotEmpty())
+                    if (hasPendingWrites) {
+                        sessionActive = false
+                        pendingCloseAfterWrites = true
+                        mainHandler.removeCallbacks(directConnectFallback)
+                        mainHandler.removeCallbacks(timeoutTicker)
+                        mainHandler.removeCallbacks(scanSessionTimeout)
+                        stopScanOnly()
+                        activeDriver?.reset()
+                        activeDriver = null
+                        activeCallbacks = null
+                        mainHandler.postDelayed(deferredCloseTimeout, DEFERRED_CLOSE_MS)
+                    } else {
+                        stop()
+                    }
                     cb?.onCompleted(mac, name, driverId, event.reading)
                     return
                 }
@@ -384,8 +468,16 @@ class ScaleBleController(
     }
 
     private fun drainGattQueue(g: BluetoothGatt) {
-        if (opInFlight || !sessionActive) return
-        val next = opQueue.pollFirst() ?: return
+        if (opInFlight) return
+        val next = opQueue.pollFirst()
+        if (next == null) {
+            if (pendingCloseAfterWrites) {
+                pendingCloseAfterWrites = false
+                mainHandler.removeCallbacks(deferredCloseTimeout)
+                closeGattOnly()
+            }
+            return
+        }
         opInFlight = true
         when (next) {
             is GattOp.EnableNotify -> {
@@ -415,6 +507,8 @@ class ScaleBleController(
                 if (!started) {
                     opInFlight = false
                     drainGattQueue(g)
+                } else {
+                    mainHandler.postDelayed(writeGuardTimeout, WRITE_GUARD_MS)
                 }
             }
 
@@ -440,9 +534,11 @@ class ScaleBleController(
                         g.writeCharacteristic(chr)
                     }
                 }
-                if (!started || !next.command.withResponse) {
+                if (!started) {
                     opInFlight = false
-                    mainHandler.postDelayed({ if (sessionActive && g == gatt) drainGattQueue(g) }, 30L)
+                    drainGattQueue(g)
+                } else {
+                    mainHandler.postDelayed(writeGuardTimeout, WRITE_GUARD_MS)
                 }
             }
         }
@@ -503,5 +599,7 @@ class ScaleBleController(
         private val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val DIRECT_CONNECT_TIMEOUT_MS = 10_000L
         private const val SCAN_TIMEOUT_MS = 30_000L
+        private const val WRITE_GUARD_MS = 400L
+        private const val DEFERRED_CLOSE_MS = 500L
     }
 }

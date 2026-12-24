@@ -85,4 +85,31 @@ class MiScaleS400DriverTest {
         assertEquals(440.0, done.reading.secondaryImpedanceOhm!!, 0.01)
         assertEquals(72, done.reading.heartRateBpm)
     }
+
+    @Test
+    fun `emits weight-and-low-impedance fallback on timeout when Packet B never arrives and surfaces wrong bind key`() {
+        val driver = MiScaleS400Driver()
+        val cfg = ScaleDriverConfig(bindKeyHex = bindKey)
+        val packetA = buildEncryptedS400Packet(weightRaw = 705, heartRateRaw = 22, impedanceRaw = 5120, counter = 4)
+
+        driver.onAdvertisement(
+            ScaleScanPacket("Xiaomi Scale S400 3456", mac, serviceData = mapOf(svc181B to packetA)),
+            cfg,
+            nowMs = 1_000L,
+        )
+        assertTrue(driver.onTimeout(nowMs = 6_000L).isEmpty())
+        val fallback = driver.onTimeout(nowMs = 11_500L).single() as ScaleSessionEvent.Completed
+        assertEquals(70.5, fallback.reading.weightKg, 0.01)
+        assertEquals(512.0, fallback.reading.impedanceOhm!!, 0.01)
+        assertEquals(72, fallback.reading.heartRateBpm)
+
+        // Wrong 32-hex bind key must report ConfigRequired after repeated auth failures
+        driver.reset()
+        val wrongCfg = ScaleDriverConfig(bindKeyHex = "ffffffffffffffffffffffffffffffff")
+        val packet = ScaleScanPacket("Xiaomi Scale S400 3456", mac, serviceData = mapOf(svc181B to packetA))
+        assertTrue(driver.onAdvertisement(packet, wrongCfg, nowMs = 1_000L).isEmpty())
+        assertTrue(driver.onAdvertisement(packet, wrongCfg, nowMs = 2_000L).isEmpty())
+        val authErr = driver.onAdvertisement(packet, wrongCfg, nowMs = 3_000L).single() as ScaleSessionEvent.ConfigRequired
+        assertEquals("bind_key", authErr.key)
+    }
 }

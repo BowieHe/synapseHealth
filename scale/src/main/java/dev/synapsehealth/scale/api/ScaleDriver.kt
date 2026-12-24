@@ -12,6 +12,7 @@ interface ScaleDriver {
     val descriptor: ScaleDriverDescriptor
     fun matches(packet: ScaleScanPacket): Boolean
     fun reset()
+    fun onTimeout(nowMs: Long): List<ScaleSessionEvent> = emptyList()
 }
 
 interface GattScaleDriver : ScaleDriver {
@@ -31,8 +32,6 @@ interface GattScaleDriver : ScaleDriver {
         data: ByteArray,
         nowMs: Long,
     ): List<ScaleSessionEvent>
-
-    fun onTimeout(nowMs: Long): List<ScaleSessionEvent> = emptyList()
 }
 
 interface BroadcastScaleDriver : ScaleDriver {

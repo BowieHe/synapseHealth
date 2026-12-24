@@ -89,4 +89,50 @@ class MiScaleDriverTest {
         // Repeated identical frame must not emit again
         assertTrue(driver.onAdvertisement(packet, cfg, nowMs = 1_500L).isEmpty())
     }
+
+    @Test
+    fun `Mi Body Composition Scale 2 emits weight-only when user steps off or times out without impedance`() {
+        val driver = MiScaleDriver()
+        val cfg = ScaleDriverConfig()
+
+        // Stabilized weight 68.40 kg without impedance (ctrl1 = 0x20: weight stabilized, no impedance bit)
+        val weightLockedOnly = byteArrayOf(
+            0x02, 0x20,
+            0xEA.toByte(), 0x07, 0x03, 0x08, 0x0A, 0x00, 0x00,
+            0x00, 0x00,
+            0x70, 0x35,
+        )
+        val removedAfterLock = byteArrayOf(
+            0x02, 0xA0.toByte(),
+            0xEA.toByte(), 0x07, 0x03, 0x08, 0x0A, 0x00, 0x00,
+            0x00, 0x00,
+            0x70, 0x35,
+        )
+
+        val waiting = driver.onAdvertisement(
+            ScaleScanPacket("MIBFS", "11:22:33:44:55:66", serviceData = mapOf(svc181B to weightLockedOnly)),
+            cfg,
+            nowMs = 1_000L,
+        ).single() as ScaleSessionEvent.MeasuringImpedance
+        assertEquals(68.4, waiting.lockedWeightKg, 0.01)
+
+        val stepOffDone = driver.onAdvertisement(
+            ScaleScanPacket("MIBFS", "11:22:33:44:55:66", serviceData = mapOf(svc181B to removedAfterLock)),
+            cfg,
+            nowMs = 3_000L,
+        ).single() as ScaleSessionEvent.Completed
+        assertEquals(68.4, stepOffDone.reading.weightKg, 0.01)
+        assertNull(stepOffDone.reading.impedanceOhm)
+
+        // Also test timeout fallback when removed packet isn't seen
+        driver.reset()
+        driver.onAdvertisement(
+            ScaleScanPacket("MIBFS", "11:22:33:44:55:66", serviceData = mapOf(svc181B to weightLockedOnly)),
+            cfg,
+            nowMs = 10_000L,
+        )
+        val timeoutDone = driver.onTimeout(nowMs = 21_000L).single() as ScaleSessionEvent.Completed
+        assertEquals(68.4, timeoutDone.reading.weightKg, 0.01)
+        assertNull(timeoutDone.reading.impedanceOhm)
+    }
 }

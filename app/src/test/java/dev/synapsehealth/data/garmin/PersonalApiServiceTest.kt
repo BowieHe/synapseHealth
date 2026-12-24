@@ -161,6 +161,28 @@ class PersonalApiServiceTest {
     }
 
     @Test
+    fun `reads resting heart rate even when heartRateValues array is null`() {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "calendarDate": "2026-03-09",
+                  "restingHeartRate": 53,
+                  "startTimestampGMT": "2026-03-08T16:00:00.0",
+                  "startTimestampLocal": "2026-03-09T00:00:00.0",
+                  "heartRateValues": null
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val dailyHr = service.dailyHeartRate("fake-token", LocalDate.parse("2026-03-09"))!!
+
+        assertEquals(0, dailyHr.samples.size)
+        assertEquals(53L, dailyHr.restingHeartRate)
+    }
+
+    @Test
     fun `reads daily spo2 hourly averages and weight entries in grams`() {
         server.enqueue(
             MockResponse().setBody(

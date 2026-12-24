@@ -396,9 +396,11 @@ object ActivityRecordMapper {
                             endTime = end,
                             endZoneOffset = zoneOffset,
                             samples = cadenceSamples.map {
+                                // Garmin FIT running/walking cadence is single-foot strides/min;
+                                // Health Connect StepsCadenceRecord expects steps/min (both feet = 2x).
                                 StepsCadenceRecord.Sample(
                                     time = it.time,
-                                    rate = it.ratePerMinute,
+                                    rate = (it.ratePerMinute * 2.0).coerceIn(1.0, 400.0),
                                 )
                             },
                             metadata = Metadata.activelyRecorded(

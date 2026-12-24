@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Garmin Health Sync</string>
+
+    <!-- Navigation & common actions -->
+    <string name="cd_settings">设置</string>
+    <string name="cd_back">返回</string>
+    <string name="cd_sync_now">立即同步</string>
+    <string name="cd_expand">展开详情</string>
+    <string name="cd_collapse">收起详情</string>
+    <string name="cd_edit_range">修改同步时间范围</string>
+    <string name="cd_add_time">添加同步时间</string>
+    <string name="cd_remove_time">删除同步时间</string>
+    <string name="cd_swap_key">设置或更换密钥</string>
+    <string name="cd_open_health_connect">打开 Health Connect</string>
+    <string name="cd_grant_permissions">管理 Health Connect 权限</string>
+
+    <string name="action_cancel">取消</string>
+    <string name="action_done">完成</string>
+    <string name="action_save">保存</string>
+    <string name="action_save_and_sync">保存并同步</string>
+
+    <!-- Privacy rationale -->
+    <string name="privacy_title">隐私与健康数据</string>
+    <string name="privacy_body_1">Garmin 密钥加密保存在此设备上，只发送给 Garmin。应用读取 Garmin 最近 30 天内的运动记录（含卡路里、心率、速度、功率及 GPS 轨迹）以及睡眠、日常心率、血氧、体重和步数并写入 Health Connect，数据不会发送到其他服务器。</string>
+    <string name="privacy_body_2">您可以在 Health Connect 中撤销写入权限，也可以在 Garmin Connect 中撤销密钥。</string>
+
+    <!-- Home screen -->
+    <string name="home_headline_connect">尚未连接 Garmin</string>
+    <string name="home_headline_permissions">需要健康数据授权</string>
+    <string name="home_headline_not_synced">尚未同步</string>
+    <string name="home_headline_synced_today">今日已同步 · %1$s</string>
+    <string name="home_headline_needs_sync">上次同步 %1$s · 建议手动同步</string>
+
+    <string name="home_next_sync_today">下次自动同步：今天 %1$s</string>
+    <string name="home_next_sync_tomorrow">下次自动同步：明天 %1$s</string>
+    <string name="home_auto_sync_off">自动同步已关闭 · 点击下方图标手动同步</string>
+
+    <string name="status_syncing">正在同步</string>
+    <string name="status_notice">同步提示</string>
+    <string name="status_ready">准备就绪</string>
+    <string name="card_idle_hint">点击右侧图标同步最近 30 天数据</string>
+    <string name="card_syncing_title">正在同步健康数据…</string>
+    <string name="section_latest_sync">最近同步</string>
+    <string name="latest_sync_tap_hint">点击展开步数、运动与健康明细</string>
+
+    <!-- Settings screen -->
+    <string name="settings_title">同步设置</string>
+    <string name="setting_range_title">同步时间范围</string>
+    <string name="setting_range_subtitle">%1$s 至 %2$s（最多 30 天）</string>
+    <string name="setting_auto_sync_title">每日自动同步</string>
+    <string name="setting_auto_sync_subtitle">按设定时间后台静默同步（低电量不运行）</string>
+    <string name="setting_sync_times_title">每日同步时间</string>
+    <string name="setting_sync_times_subtitle">默认 10:00（适合睡醒后同步昨晚睡眠），点击时间可直接修改。</string>
+    <string name="setting_garmin_title">Garmin Connect</string>
+    <string name="setting_garmin_saved">密钥已加密保存在本机</string>
+    <string name="setting_garmin_missing">尚未设置 Personal API Key</string>
+    <string name="setting_hc_title">Health Connect</string>
+    <string name="setting_hc_unavailable">当前设备不可用</string>
+    <string name="setting_hc_granted">已授权运动、睡眠与日常健康写入</string>
+    <string name="setting_hc_missing">尚未授予全部写入权限</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_key_title">输入 Garmin API Key</string>
+    <string name="dialog_key_hint">密钥加密保存在本设备上。</string>
+    <string name="dialog_key_label">Personal API Key</string>
+    <string name="dialog_key_save_error">无法保存密钥，请重试。</string>
+
+    <string name="dialog_range_title">同步时间范围</string>
+    <string name="preset_7d">7 天</string>
+    <string name="preset_14d">14 天</string>
+    <string name="preset_30d">30 天</string>
+    <string name="dialog_range_note">受三星健康同步策略限制，最多同步最近 30 天。</string>
+    <string name="dialog_range_start">开始日期 (YYYY-MM-DD)</string>
+    <string name="dialog_range_end">结束日期 (YYYY-MM-DD)</string>
+    <string name="dialog_range_err_invalid">请输入有效的 YYYY-MM-DD 日期。</string>
+    <string name="dialog_range_err_order">开始日期不能晚于结束日期。</string>
+    <string name="dialog_range_err_min">最早只能从 %1$s 开始（最多 30 天）。</string>
+    <string name="dialog_range_err_max">结束日期不能晚于今天（%1$s）。</string>
+
+    <!-- Sync progress & records -->
+    <string name="progress_prepare">正在准备同步…</string>
+    <string name="progress_auth">正在验证 Garmin 密钥…</string>
+    <string name="progress_steps">正在同步每日步数…</string>
+    <string name="progress_activities">正在同步运动记录…</string>
+    <string name="progress_wellness">正在同步睡眠、心率与血氧…</string>
+    <string name="progress_done">同步完成</string>
+
+    <string name="record_title">最近同步 · %1$s</string>
+    <string name="record_summary">运动 %1$d 条 · 睡眠 %2$d 条 · 心率 %3$d 天</string>
+    <string name="record_detail_range">时间范围：%1$s 至 %2$s</string>
+    <string name="record_detail_steps">每日步数：写入 %1$d 天</string>
+    <string name="record_detail_activities">运动记录：读取 %1$d 条，写入 %2$d 条%3$s</string>
+    <string name="record_detail_skipped"> · 跳过: %1$s</string>
+    <string name="record_detail_wellness">日常健康：睡眠 %1$d 条 · 心率 %2$d 天 · 血氧 %3$d 条 · 体重 %4$d 条</string>
+
+    <!-- Messages & errors -->
+    <string name="msg_key_saved">密钥已保存。</string>
+    <string name="msg_key_read_failed">无法读取已保存的密钥，请重新输入。</string>
+    <string name="msg_permissions_updated">健康数据权限已更新。</string>
+    <string name="msg_permissions_missing">请先授予全部健康数据写入权限。</string>
+    <string name="msg_hc_unavailable">Health Connect 不可用。</string>
+    <string name="msg_hc_check_failed">无法检查 Health Connect 状态。</string>
+    <string name="msg_hc_open_failed">无法打开 Health Connect 设置。</string>
+    <string name="msg_auto_sync_failed">无法更新自动同步设置。</string>
+    <string name="msg_sync_complete">同步完成。</string>
+
+    <string name="error_key_invalid">Garmin 密钥无效或已过期，请重新输入。</string>
+    <string name="error_rate_limited">Garmin 请求过于频繁，请稍后重试。</string>
+    <string name="error_garmin_unavailable">Garmin 服务暂时不可用，请稍后重试。</string>
+    <string name="error_network">网络连接失败，请稍后重试。</string>
+    <string name="error_permission_revoked">Health Connect 权限已撤销，请重新授权。</string>
+    <string name="error_generic">同步未完成，请检查连接和授权后重试。</string>
+</resources>

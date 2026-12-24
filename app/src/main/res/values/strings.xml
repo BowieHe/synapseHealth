@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Garmin Health Sync</string>
+
+    <!-- Navigation & common actions -->
+    <string name="cd_settings">Settings</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_sync_now">Sync now</string>
+    <string name="cd_expand">Expand details</string>
+    <string name="cd_collapse">Collapse details</string>
+    <string name="cd_edit_range">Edit sync range</string>
+    <string name="cd_add_time">Add sync time</string>
+    <string name="cd_remove_time">Remove sync time</string>
+    <string name="cd_swap_key">Set or replace API key</string>
+    <string name="cd_open_health_connect">Open Health Connect</string>
+    <string name="cd_grant_permissions">Manage Health Connect permissions</string>
+
+    <string name="action_cancel">Cancel</string>
+    <string name="action_done">Done</string>
+    <string name="action_save">Save</string>
+    <string name="action_save_and_sync">Save &amp; Sync</string>
+
+    <!-- Privacy rationale -->
+    <string name="privacy_title">Privacy &amp; Health Data</string>
+    <string name="privacy_body_1">Your Garmin key is encrypted on this device and sent only to Garmin. The app reads up to 30 days of Garmin workouts (calories, heart rate, speed, power, GPS route) plus sleep, daily heart rate, SpO2, weight, and steps, and writes them to Health Connect. No data is sent to other servers.</string>
+    <string name="privacy_body_2">You can revoke write permissions in Health Connect or revoke the API key in Garmin Connect at any time.</string>
+
+    <!-- Home screen -->
+    <string name="home_headline_connect">Connect Garmin</string>
+    <string name="home_headline_permissions">Grant Permissions</string>
+    <string name="home_headline_not_synced">Not Synced Yet</string>
+    <string name="home_headline_synced_today">Synced Today · %1$s</string>
+    <string name="home_headline_needs_sync">Last Synced %1$s · Sync Recommended</string>
+
+    <string name="home_next_sync_today">Next auto sync: Today %1$s</string>
+    <string name="home_next_sync_tomorrow">Next auto sync: Tomorrow %1$s</string>
+    <string name="home_auto_sync_off">Auto sync off · Tap sync icon to update</string>
+
+    <string name="status_syncing">Syncing</string>
+    <string name="status_notice">Notice</string>
+    <string name="status_ready">Ready</string>
+    <string name="card_idle_hint">Tap the button to sync your last 30 days</string>
+    <string name="card_syncing_title">Syncing health data…</string>
+    <string name="section_latest_sync">Latest Sync</string>
+    <string name="latest_sync_tap_hint">Tap to inspect steps, workouts, and wellness details</string>
+
+    <!-- Settings screen -->
+    <string name="settings_title">Sync Settings</string>
+    <string name="setting_range_title">Sync Date Range</string>
+    <string name="setting_range_subtitle">%1$s to %2$s (max 30 days)</string>
+    <string name="setting_auto_sync_title">Daily Auto Sync</string>
+    <string name="setting_auto_sync_subtitle">Runs quietly at scheduled times (skips on low battery)</string>
+    <string name="setting_sync_times_title">Daily Sync Times</string>
+    <string name="setting_sync_times_subtitle">Default 10:00 (ideal for syncing last night\'s sleep). Tap a time to edit.</string>
+    <string name="setting_garmin_title">Garmin Connect</string>
+    <string name="setting_garmin_saved">API key encrypted on device</string>
+    <string name="setting_garmin_missing">Personal API Key not set</string>
+    <string name="setting_hc_title">Health Connect</string>
+    <string name="setting_hc_unavailable">Unavailable on this device</string>
+    <string name="setting_hc_granted">Write permissions granted</string>
+    <string name="setting_hc_missing">Write permissions required</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_key_title">Garmin Personal API Key</string>
+    <string name="dialog_key_hint">Encrypted and stored locally on this device.</string>
+    <string name="dialog_key_label">Personal API Key</string>
+    <string name="dialog_key_save_error">Unable to save key. Please try again.</string>
+
+    <string name="dialog_range_title">Sync Date Range</string>
+    <string name="preset_7d">7d</string>
+    <string name="preset_14d">14d</string>
+    <string name="preset_30d">30d</string>
+    <string name="dialog_range_note">Samsung Health only reads up to the last 30 days.</string>
+    <string name="dialog_range_start">Start date (YYYY-MM-DD)</string>
+    <string name="dialog_range_end">End date (YYYY-MM-DD)</string>
+    <string name="dialog_range_err_invalid">Enter valid YYYY-MM-DD dates.</string>
+    <string name="dialog_range_err_order">Start date cannot be after end date.</string>
+    <string name="dialog_range_err_min">Earliest allowed date is %1$s (max 30 days).</string>
+    <string name="dialog_range_err_max">End date cannot be after today (%1$s).</string>
+
+    <!-- Sync progress & records -->
+    <string name="progress_prepare">Preparing sync…</string>
+    <string name="progress_auth">Verifying Garmin key…</string>
+    <string name="progress_steps">Syncing daily steps…</string>
+    <string name="progress_activities">Syncing workouts…</string>
+    <string name="progress_wellness">Syncing sleep, heart rate &amp; SpO2…</string>
+    <string name="progress_done">Sync complete</string>
+
+    <string name="record_title">Synced · %1$s</string>
+    <string name="record_summary">Workouts %1$d · Sleep %2$d · HR %3$dd</string>
+    <string name="record_detail_range">Range: %1$s to %2$s</string>
+    <string name="record_detail_steps">Steps: %1$d days written</string>
+    <string name="record_detail_activities">Workouts: %1$d fetched, %2$d written%3$s</string>
+    <string name="record_detail_skipped"> · Skipped: %1$s</string>
+    <string name="record_detail_wellness">Wellness: %1$d sleep · %2$dd HR · %3$d SpO2 · %4$d weight</string>
+
+    <!-- Messages & errors -->
+    <string name="msg_key_saved">API key saved.</string>
+    <string name="msg_key_read_failed">Could not read saved key. Please re-enter it.</string>
+    <string name="msg_permissions_updated">Health Connect permissions updated.</string>
+    <string name="msg_permissions_missing">All Health Connect write permissions are required.</string>
+    <string name="msg_hc_unavailable">Health Connect is unavailable.</string>
+    <string name="msg_hc_check_failed">Unable to check Health Connect status.</string>
+    <string name="msg_hc_open_failed">Unable to open Health Connect settings.</string>
+    <string name="msg_auto_sync_failed">Unable to update auto sync schedule.</string>
+    <string name="msg_sync_complete">Sync complete.</string>
+
+    <string name="error_key_invalid">Garmin key is invalid or expired. Please update it.</string>
+    <string name="error_rate_limited">Garmin rate limit reached. Please try again later.</string>
+    <string name="error_garmin_unavailable">Garmin service is temporarily unavailable.</string>
+    <string name="error_network">Network error. Please try again later.</string>
+    <string name="error_permission_revoked">Health Connect permissions were revoked. Please re-authorize.</string>
+    <string name="error_generic">Sync did not finish. Check connection and permissions.</string>
+</resources>

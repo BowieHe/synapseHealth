@@ -2,6 +2,7 @@ package dev.garminhealthsync.domain
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import dev.garminhealthsync.R
 import dev.garminhealthsync.data.garmin.FitActivityParser
 import dev.garminhealthsync.data.garmin.PersonalApiException
 import dev.garminhealthsync.data.garmin.PersonalApiService
@@ -46,7 +47,7 @@ class StepsSyncRunner(context: Context) {
             check(activityGateway.hasRequiredWritePermissions()) { "Health Connect exercise write permissions are required" }
             check(wellnessGateway.hasWritePermissions()) { "Health Connect wellness write permissions are required" }
 
-            onProgress(SyncProgressUpdate("正在验证 Garmin 密钥…", 0.1f))
+            onProgress(SyncProgressUpdate(context.getString(R.string.progress_auth), 0.1f))
             val api = PersonalApiService()
             val token = api.obtainAccessToken(key)
             val stepsState = StepsSyncState(context)
@@ -57,7 +58,7 @@ class StepsSyncRunner(context: Context) {
             val (start, end) = activityState.readDateRange(today)
             val timeText = DateTimeFormatter.ofPattern("HH:mm").format(LocalTime.now(zone))
 
-            onProgress(SyncProgressUpdate("正在同步每日步数…", 0.25f))
+            onProgress(SyncProgressUpdate(context.getString(R.string.progress_steps), 0.25f))
             val stepsCoordinator = StepsSyncCoordinator(
                 StepsSource { s, e -> api.dailySteps(token, s, e) },
                 StepsSink { records, version -> StepsWriter(stepsGateway).write(records, version) },
@@ -66,7 +67,7 @@ class StepsSyncRunner(context: Context) {
             )
             val stepsSummary = stepsCoordinator.sync(start, end, zone)
 
-            onProgress(SyncProgressUpdate("正在同步运动记录…", 0.55f))
+            onProgress(SyncProgressUpdate(context.getString(R.string.progress_activities), 0.55f))
             val activityWriter = ActivityWriter(activityGateway)
             val activityCoordinator = ActivitySyncCoordinator(
                 ActivityPageSource { s, e, offset -> api.activityPage(token, s, e, offset) },
@@ -85,10 +86,10 @@ class StepsSyncRunner(context: Context) {
             val skippedNote = if (activitySummary.skippedTypes.isEmpty()) {
                 ""
             } else {
-                " · 跳过: ${activitySummary.skippedTypes.joinToString()}"
+                context.getString(R.string.record_detail_skipped, activitySummary.skippedTypes.joinToString())
             }
 
-            onProgress(SyncProgressUpdate("正在同步睡眠、心率与血氧…", 0.85f))
+            onProgress(SyncProgressUpdate(context.getString(R.string.progress_wellness), 0.85f))
             val wellnessWriter = WellnessWriter(wellnessGateway)
             val wellnessCoordinator = WellnessSyncCoordinator(
                 sleepSource = { s, e -> api.sleepSummaries(token, s, e) },
@@ -102,19 +103,35 @@ class StepsSyncRunner(context: Context) {
             val wellnessSummary = wellnessCoordinator.sync(start, end, zone)
             activityState.saveLatestRecord(
                 LatestSyncRecord(
-                    title = "最近同步 · $timeText",
-                    summary = "运动 ${activitySummary.written} 条 · 睡眠 ${wellnessSummary.sleepSessions} 条 · 心率 ${wellnessSummary.heartRateDays} 天",
+                    title = context.getString(R.string.record_title, timeText),
+                    summary = context.getString(
+                        R.string.record_summary,
+                        activitySummary.written,
+                        wellnessSummary.sleepSessions,
+                        wellnessSummary.heartRateDays,
+                    ),
                     details = listOf(
-                        "时间范围：$start 至 $end",
-                        "每日步数：写入 ${stepsSummary.daysWritten} 天",
-                        "运动记录：读取 ${activitySummary.fetched} 条，写入 ${activitySummary.written} 条$skippedNote",
-                        "日常健康：睡眠 ${wellnessSummary.sleepSessions} 条 · 心率 ${wellnessSummary.heartRateDays} 天 · 血氧 ${wellnessSummary.spo2Readings} 条 · 体重 ${wellnessSummary.weightEntries} 条",
+                        context.getString(R.string.record_detail_range, start.toString(), end.toString()),
+                        context.getString(R.string.record_detail_steps, stepsSummary.daysWritten),
+                        context.getString(
+                            R.string.record_detail_activities,
+                            activitySummary.fetched,
+                            activitySummary.written,
+                            skippedNote,
+                        ),
+                        context.getString(
+                            R.string.record_detail_wellness,
+                            wellnessSummary.sleepSessions,
+                            wellnessSummary.heartRateDays,
+                            wellnessSummary.spo2Readings,
+                            wellnessSummary.weightEntries,
+                        ),
                     ),
                 ),
             )
 
             stepsState.markSuccess()
-            onProgress(SyncProgressUpdate("同步完成", 1.0f))
+            onProgress(SyncProgressUpdate(context.getString(R.string.progress_done), 1.0f))
         }
     }
 

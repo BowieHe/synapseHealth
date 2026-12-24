@@ -1,9 +1,9 @@
 package dev.garminhealthsync.ui
 
+import dev.garminhealthsync.R
 import dev.garminhealthsync.data.garmin.PersonalApiException
 import java.io.IOException
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class SyncErrorMessageTest {
@@ -20,14 +20,12 @@ class SyncErrorMessageTest {
     }
 
     @Test
-    fun `unauthorized response asks for new key`() {
-        assertEquals("Garmin 密钥无效或已过期，请重新输入。", syncErrorMessage(PersonalApiException(401)))
-    }
-
-    @Test
-    fun `unexpected errors never expose their messages`() {
-        val message = syncErrorMessage(IOException("secret-example"))
-        assertFalse(message.contains("secret-example"))
-        assertEquals("网络连接失败，请稍后重试。", message)
+    fun `maps error categories to localized string resources without leaking messages`() {
+        assertEquals(R.string.error_key_invalid, syncErrorMessageRes(PersonalApiException(401)))
+        assertEquals(R.string.error_rate_limited, syncErrorMessageRes(PersonalApiException(429)))
+        assertEquals(R.string.error_garmin_unavailable, syncErrorMessageRes(PersonalApiException(503)))
+        assertEquals(R.string.error_network, syncErrorMessageRes(IOException("secret-example")))
+        assertEquals(R.string.error_permission_revoked, syncErrorMessageRes(SecurityException("denied")))
+        assertEquals(R.string.error_generic, syncErrorMessageRes(IllegalStateException("internal")))
     }
 }

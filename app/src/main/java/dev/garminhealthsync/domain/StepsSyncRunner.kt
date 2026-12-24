@@ -14,6 +14,7 @@ import dev.garminhealthsync.data.healthconnect.HealthConnectWellnessGateway
 import dev.garminhealthsync.data.healthconnect.StepsWriter
 import dev.garminhealthsync.data.healthconnect.WellnessWriter
 import dev.garminhealthsync.data.local.ActivitySyncState
+import dev.garminhealthsync.data.local.AppLanguageStore
 import dev.garminhealthsync.data.local.LatestSyncRecord
 import dev.garminhealthsync.data.local.StepsSyncState
 import dev.garminhealthsync.data.local.WellnessSyncState
@@ -31,7 +32,7 @@ import kotlinx.coroutines.withContext
 data class SyncProgressUpdate(val phase: String, val fraction: Float)
 
 class StepsSyncRunner(context: Context) {
-    private val context = context.applicationContext
+    private val context = AppLanguageStore.wrapContext(context.applicationContext)
 
     suspend fun sync(onProgress: (SyncProgressUpdate) -> Unit = {}) = syncLock.withLock {
         withContext(Dispatchers.IO) {

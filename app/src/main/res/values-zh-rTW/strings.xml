@@ -52,6 +52,9 @@
     <string name="setting_auto_sync_subtitle">依設定時間背景靜默同步（低電量不執行）</string>
     <string name="setting_sync_times_title">每日同步時間</string>
     <string name="setting_sync_times_subtitle">預設 10:00（適合睡醒後同步昨晚睡眠），點擊時間可直接修改。</string>
+    <string name="setting_language_title">語言</string>
+    <string name="language_system">跟隨系統</string>
+    <string name="dialog_language_title">選擇語言</string>
     <string name="setting_garmin_title">Garmin Connect</string>
     <string name="setting_garmin_saved">金鑰已加密儲存在本機</string>
     <string name="setting_garmin_missing">尚未設定 Personal API Key</string>

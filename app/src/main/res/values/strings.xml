@@ -52,6 +52,9 @@
     <string name="setting_auto_sync_subtitle">Runs quietly at scheduled times (skips on low battery)</string>
     <string name="setting_sync_times_title">Daily Sync Times</string>
     <string name="setting_sync_times_subtitle">Default 10:00 (ideal for syncing last night\'s sleep). Tap a time to edit.</string>
+    <string name="setting_language_title">Language</string>
+    <string name="language_system">Follow system</string>
+    <string name="dialog_language_title">Choose Language</string>
     <string name="setting_garmin_title">Garmin Connect</string>
     <string name="setting_garmin_saved">API key encrypted on device</string>
     <string name="setting_garmin_missing">Personal API Key not set</string>

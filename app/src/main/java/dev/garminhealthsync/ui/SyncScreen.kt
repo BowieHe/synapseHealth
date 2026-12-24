@@ -1,5 +1,6 @@
 package dev.garminhealthsync.ui
 
+import android.app.Activity
 import android.app.TimePickerDialog
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -26,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -49,6 +51,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -87,6 +90,8 @@ import dev.garminhealthsync.data.healthconnect.HealthConnectActivityGateway
 import dev.garminhealthsync.data.healthconnect.HealthConnectStepsGateway
 import dev.garminhealthsync.data.healthconnect.HealthConnectWellnessGateway
 import dev.garminhealthsync.data.local.ActivitySyncState
+import dev.garminhealthsync.data.local.AppLanguage
+import dev.garminhealthsync.data.local.AppLanguageStore
 import dev.garminhealthsync.data.local.MAX_SYNC_DAYS
 import dev.garminhealthsync.data.local.StepsSyncState
 import dev.garminhealthsync.data.local.WellnessSyncState
@@ -166,6 +171,8 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     var keyError by remember { mutableStateOf<String?>(null) }
 
     var showRangeDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var currentLanguage by remember { mutableStateOf(AppLanguageStore.read(context)) }
     var rangeStartInput by remember { mutableStateOf(dateRange.first.toString()) }
     var rangeEndInput by remember { mutableStateOf(dateRange.second.toString()) }
     var rangeError by remember { mutableStateOf<String?>(null) }
@@ -420,6 +427,54 @@ fun SyncScreen(privacyOnly: Boolean = false) {
         )
     }
 
+    if (showLanguageDialog) {
+        AlertDialog(
+            containerColor = FlexokiColors.Paper,
+            onDismissRequest = { showLanguageDialog = false },
+            title = { Text(stringResource(R.string.dialog_language_title), fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    AppLanguage.entries.forEach { lang ->
+                        val label = lang.nativeLabel ?: stringResource(R.string.language_system)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showLanguageDialog = false
+                                    if (lang != currentLanguage) {
+                                        AppLanguageStore.save(context, lang)
+                                        currentLanguage = lang
+                                        (context as? Activity)?.recreate()
+                                    }
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RadioButton(
+                                selected = lang == currentLanguage,
+                                onClick = {
+                                    showLanguageDialog = false
+                                    if (lang != currentLanguage) {
+                                        AppLanguageStore.save(context, lang)
+                                        currentLanguage = lang
+                                        (context as? Activity)?.recreate()
+                                    }
+                                },
+                            )
+                            Text(label, fontSize = 15.sp, color = FlexokiColors.Ink)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguageDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
     val nowZoned = ZonedDateTime.now(zone)
     val homeHeadline = when {
         !hasKey && keyLoaded -> stringResource(R.string.home_headline_connect)
@@ -626,6 +681,23 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                                 tint = FlexokiColors.Cyan,
                             )
                         }
+                    },
+                )
+                HorizontalDivider(color = FlexokiColors.UiLine)
+
+                ListItem(
+                    modifier = Modifier.clickable(enabled = !busy) { showLanguageDialog = true },
+                    colors = listItemColors,
+                    headlineContent = { Text(stringResource(R.string.setting_language_title), fontWeight = FontWeight.SemiBold) },
+                    supportingContent = {
+                        Text(currentLanguage.nativeLabel ?: stringResource(R.string.language_system))
+                    },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.setting_language_title),
+                            tint = FlexokiColors.Muted,
+                        )
                     },
                 )
                 HorizontalDivider(color = FlexokiColors.UiLine)

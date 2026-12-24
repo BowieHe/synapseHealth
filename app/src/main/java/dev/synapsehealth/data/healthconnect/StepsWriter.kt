@@ -4,6 +4,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
 import dev.synapsehealth.domain.DailySteps
+import java.time.ZoneId
 
 interface StepsGateway {
     suspend fun hasWritePermission(): Boolean
@@ -24,8 +25,12 @@ class HealthConnectStepsGateway(private val client: HealthConnectClient) : Steps
 }
 
 class StepsWriter(private val gateway: StepsGateway) {
-    suspend fun write(steps: List<DailySteps>, version: Long) {
+    suspend fun write(
+        steps: List<DailySteps>,
+        version: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ) {
         check(gateway.hasWritePermission()) { "Health Connect steps write permission is required" }
-        if (steps.isNotEmpty()) gateway.insert(steps.map { StepsRecordMapper.toRecord(it, version) })
+        if (steps.isNotEmpty()) gateway.insert(steps.map { StepsRecordMapper.toRecord(it, version, zone) })
     }
 }

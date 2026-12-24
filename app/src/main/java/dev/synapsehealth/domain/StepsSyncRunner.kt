@@ -62,7 +62,7 @@ class StepsSyncRunner(context: Context) {
             onProgress(SyncProgressUpdate(context.getString(R.string.progress_steps), 0.25f))
             val stepsCoordinator = StepsSyncCoordinator(
                 StepsSource { s, e -> api.dailySteps(token, s, e) },
-                StepsSink { records, version -> StepsWriter(stepsGateway).write(records, version) },
+                StepsSink { records, version -> StepsWriter(stepsGateway).write(records, version, zone) },
                 stepsState,
                 pace = { delay(350L) },
             )

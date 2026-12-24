@@ -28,6 +28,8 @@ data class GarminActivity(
     val calories: Double?,
     val averageHeartRate: Double?,
     val maxHeartRate: Double?,
+    val activeCalories: Double? = null,
+    val elevationGainMeters: Double? = null,
 )
 
 data class GarminSleepNap(
@@ -126,6 +128,8 @@ class PersonalApiService(
                 calories = item.optionalDouble("calories"),
                 averageHeartRate = item.optionalDouble("averageHR"),
                 maxHeartRate = item.optionalDouble("maxHR"),
+                activeCalories = item.optionalDouble("activeCalories"),
+                elevationGainMeters = item.optionalDouble("elevationGain"),
             )
         }
     }

@@ -30,6 +30,7 @@ class FitActivityParserTest {
                     positionLat = 476926960 // ~39.96 deg
                     positionLong = 1388101632 // ~116.35 deg
                     altitude = 52.0f
+                    cadence = 86
                 },
             )
             encoder.write(
@@ -40,7 +41,8 @@ class FitActivityParserTest {
                     power = 265
                     positionLat = 476928000
                     positionLong = 1388102000
-                    altitude = 53.0f
+                    altitude = 55.5f
+                    cadence = 90
                 },
             )
             encoder.close()
@@ -68,6 +70,10 @@ class FitActivityParserTest {
             assertEquals(2, detail.routeLocations.size)
             assertEquals(39.96, detail.routeLocations[0].latitude, 0.05)
             assertEquals(116.35, detail.routeLocations[0].longitude, 0.05)
+            assertEquals(2, detail.cadenceSamples.size)
+            assertEquals(86.0, detail.cadenceSamples[0].ratePerMinute, 0.01)
+            assertEquals(90.0, detail.cadenceSamples[1].ratePerMinute, 0.01)
+            assertEquals(3.5, detail.elevationGainMeters!!, 0.1)
         } finally {
             tempFile.delete()
         }

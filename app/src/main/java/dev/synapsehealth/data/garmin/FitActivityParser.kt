@@ -4,6 +4,7 @@ import com.garmin.fit.Decode
 import com.garmin.fit.MesgBroadcaster
 import com.garmin.fit.RecordMesgListener
 import dev.synapsehealth.data.healthconnect.GarminActivityDetail
+import dev.synapsehealth.data.healthconnect.GarminCadenceSample
 import dev.synapsehealth.data.healthconnect.GarminHeartRateSample
 import dev.synapsehealth.data.healthconnect.GarminLocationSample
 import dev.synapsehealth.data.healthconnect.GarminPowerSample
@@ -21,7 +22,10 @@ object FitActivityParser {
         val heartRates = mutableListOf<GarminHeartRateSample>()
         val speeds = mutableListOf<GarminSpeedSample>()
         val powers = mutableListOf<GarminPowerSample>()
+        val cadences = mutableListOf<GarminCadenceSample>()
         val locations = mutableListOf<GarminLocationSample>()
+        var previousAltitude: Double? = null
+        var elevationGainMeters = 0.0
 
         val decode = Decode()
         val broadcaster = MesgBroadcaster(decode)
@@ -40,13 +44,27 @@ object FitActivityParser {
                 ?.let { watts ->
                     powers.add(GarminPowerSample(time = time, watts = watts))
                 }
+            mesg.cadence?.toDouble()?.let { baseCadence ->
+                val fractional = mesg.fractionalCadence?.toDouble()?.takeIf { it.isFinite() && it in 0.0..1.0 } ?: 0.0
+                val rpm = baseCadence + fractional
+                if (rpm.isFinite() && rpm in 1.0..300.0) {
+                    cadences.add(GarminCadenceSample(time = time, ratePerMinute = rpm))
+                }
+            }
+            val altitude = (mesg.enhancedAltitude ?: mesg.altitude)?.toDouble()?.takeIf { it.isFinite() }
+            if (altitude != null) {
+                previousAltitude?.let { prev ->
+                    val delta = altitude - prev
+                    if (delta > 0.0 && delta < 500.0) elevationGainMeters += delta
+                }
+                previousAltitude = altitude
+            }
             val lat = mesg.positionLat
             val lon = mesg.positionLong
             if (lat != null && lon != null) {
                 val latDeg = lat * SEMICIRCLES_TO_DEGREES
                 val lonDeg = lon * SEMICIRCLES_TO_DEGREES
                 if (latDeg in -90.0..90.0 && lonDeg in -180.0..180.0) {
-                    val altitude = (mesg.enhancedAltitude ?: mesg.altitude)?.toDouble()
                     locations.add(
                         GarminLocationSample(
                             time = time,
@@ -68,7 +86,9 @@ object FitActivityParser {
             heartRateSamples = heartRates,
             speedSamples = speeds,
             powerSamples = powers,
+            cadenceSamples = cadences,
             routeLocations = locations,
+            elevationGainMeters = elevationGainMeters.takeIf { it > 0.0 },
         )
     }
 

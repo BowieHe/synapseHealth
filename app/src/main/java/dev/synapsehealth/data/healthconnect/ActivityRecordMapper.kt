@@ -1,12 +1,16 @@
 package dev.synapsehealth.data.healthconnect
 
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.CyclingPedalingCadenceRecord
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseRoute
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.PowerRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SpeedRecord
+import androidx.health.connect.client.records.StepsCadenceRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
@@ -27,6 +31,8 @@ data class GarminSpeedSample(val time: Instant, val metersPerSecond: Double)
 
 data class GarminPowerSample(val time: Instant, val watts: Double)
 
+data class GarminCadenceSample(val time: Instant, val ratePerMinute: Double)
+
 data class GarminLocationSample(
     val time: Instant,
     val latitude: Double,
@@ -38,7 +44,9 @@ data class GarminActivityDetail(
     val heartRateSamples: List<GarminHeartRateSample> = emptyList(),
     val speedSamples: List<GarminSpeedSample> = emptyList(),
     val powerSamples: List<GarminPowerSample> = emptyList(),
+    val cadenceSamples: List<GarminCadenceSample> = emptyList(),
     val routeLocations: List<GarminLocationSample> = emptyList(),
+    val elevationGainMeters: Double? = null,
 )
 
 object ActivityRecordMapper {
@@ -221,6 +229,42 @@ object ActivityRecordMapper {
             )
         }
 
+        val activeCalories = activity.activeCalories?.takeIf { it > 0.0 }
+        if (activeCalories != null) {
+            records.add(
+                ActiveCaloriesBurnedRecord(
+                    startTime = start,
+                    startZoneOffset = zoneOffset,
+                    endTime = end,
+                    endZoneOffset = zoneOffset,
+                    energy = Energy.kilocalories(activeCalories),
+                    metadata = Metadata.activelyRecorded(
+                        device = garminDevice,
+                        clientRecordId = "$idPrefix-active-calories",
+                        clientRecordVersion = version,
+                    ),
+                ),
+            )
+        }
+
+        val elevationGain = (activity.elevationGainMeters ?: detail?.elevationGainMeters)?.takeIf { it > 0.0 }
+        if (elevationGain != null) {
+            records.add(
+                ElevationGainedRecord(
+                    startTime = start,
+                    startZoneOffset = zoneOffset,
+                    endTime = end,
+                    endZoneOffset = zoneOffset,
+                    elevation = Length.meters(elevationGain),
+                    metadata = Metadata.activelyRecorded(
+                        device = garminDevice,
+                        clientRecordId = "$idPrefix-elevation",
+                        clientRecordVersion = version,
+                    ),
+                ),
+            )
+        }
+
         val distance = activity.distanceMeters?.takeIf { it > 0.0 }
         if (distance != null) {
             records.add(
@@ -308,6 +352,63 @@ object ActivityRecordMapper {
                         ),
                     ),
                 )
+            }
+
+            val cadenceSamples = detail.cadenceSamples.filter {
+                !it.time.isBefore(start) &&
+                    !it.time.isAfter(end) &&
+                    it.ratePerMinute.isFinite() &&
+                    it.ratePerMinute in 1.0..300.0
+            }
+            if (cadenceSamples.isNotEmpty()) {
+                when (exerciseType) {
+                    ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
+                    ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY,
+                    -> records.add(
+                        CyclingPedalingCadenceRecord(
+                            startTime = start,
+                            startZoneOffset = zoneOffset,
+                            endTime = end,
+                            endZoneOffset = zoneOffset,
+                            samples = cadenceSamples.map {
+                                CyclingPedalingCadenceRecord.Sample(
+                                    time = it.time,
+                                    revolutionsPerMinute = it.ratePerMinute,
+                                )
+                            },
+                            metadata = Metadata.activelyRecorded(
+                                device = garminDevice,
+                                clientRecordId = "$idPrefix-cycling-cadence",
+                                clientRecordVersion = version,
+                            ),
+                        ),
+                    )
+
+                    ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+                    ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL,
+                    ExerciseSessionRecord.EXERCISE_TYPE_WALKING,
+                    ExerciseSessionRecord.EXERCISE_TYPE_HIKING,
+                    ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING_MACHINE,
+                    -> records.add(
+                        StepsCadenceRecord(
+                            startTime = start,
+                            startZoneOffset = zoneOffset,
+                            endTime = end,
+                            endZoneOffset = zoneOffset,
+                            samples = cadenceSamples.map {
+                                StepsCadenceRecord.Sample(
+                                    time = it.time,
+                                    rate = it.ratePerMinute,
+                                )
+                            },
+                            metadata = Metadata.activelyRecorded(
+                                device = garminDevice,
+                                clientRecordId = "$idPrefix-steps-cadence",
+                                clientRecordVersion = version,
+                            ),
+                        ),
+                    )
+                }
             }
         }
 

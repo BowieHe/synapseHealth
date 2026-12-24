@@ -1,11 +1,15 @@
 package dev.synapsehealth.data.healthconnect
 
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.CyclingPedalingCadenceRecord
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.PowerRecord
 import androidx.health.connect.client.records.SpeedRecord
+import androidx.health.connect.client.records.StepsCadenceRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import dev.synapsehealth.data.garmin.GarminActivity
 import java.time.Instant
@@ -100,5 +104,44 @@ class ActivityRecordMapperTest {
         assertEquals(1, elliptical.filterIsInstance<SpeedRecord>().size)
         assertEquals(1, elliptical.filterIsInstance<PowerRecord>().size)
         assertTrue(ellipticalSession.exerciseRouteResult is ExerciseRouteResult.NoData)
+    }
+
+    @Test
+    fun `writes active calories elevation gain and sport-specific cadence records when present`() {
+        val enriched = activity.copy(
+            activeCalories = 285.0,
+            elevationGainMeters = 120.5,
+        )
+        val detail = GarminActivityDetail(
+            cadenceSamples = listOf(
+                GarminCadenceSample(Instant.parse("2026-03-08T02:05:00Z"), 88.0),
+                GarminCadenceSample(Instant.parse("2026-03-08T02:10:00Z"), 92.0),
+            ),
+        )
+
+        val runRecords = ActivityRecordMapper.toRecords(enriched, 12, detail)
+        val activeCal = runRecords.filterIsInstance<ActiveCaloriesBurnedRecord>().single()
+        val elevation = runRecords.filterIsInstance<ElevationGainedRecord>().single()
+        val stepsCadence = runRecords.filterIsInstance<StepsCadenceRecord>().single()
+
+        assertEquals("garmin-activity-42-active-calories", activeCal.metadata.clientRecordId)
+        assertEquals(285.0, activeCal.energy.inKilocalories, 0.01)
+        assertEquals("garmin-activity-42-elevation", elevation.metadata.clientRecordId)
+        assertEquals(120.5, elevation.elevation.inMeters, 0.01)
+        assertEquals("garmin-activity-42-steps-cadence", stepsCadence.metadata.clientRecordId)
+        assertEquals(2, stepsCadence.samples.size)
+        assertTrue(runRecords.filterIsInstance<CyclingPedalingCadenceRecord>().isEmpty())
+
+        val bikeRecords = ActivityRecordMapper.toRecords(
+            enriched.copy(typeKey = "cycling", elevationGainMeters = null),
+            12,
+            detail.copy(elevationGainMeters = 45.0),
+        )
+        val bikeElevation = bikeRecords.filterIsInstance<ElevationGainedRecord>().single()
+        val bikeCadence = bikeRecords.filterIsInstance<CyclingPedalingCadenceRecord>().single()
+        assertEquals(45.0, bikeElevation.elevation.inMeters, 0.01)
+        assertEquals("garmin-activity-42-cycling-cadence", bikeCadence.metadata.clientRecordId)
+        assertEquals(2, bikeCadence.samples.size)
+        assertTrue(bikeRecords.filterIsInstance<StepsCadenceRecord>().isEmpty())
     }
 }

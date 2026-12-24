@@ -1,6 +1,7 @@
 package dev.garminhealthsync.worker
 
 import java.time.Duration
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
@@ -23,23 +24,45 @@ class RetryPolicyTest {
     }
 
     @Test
-    fun `schedules daily sync at next 09 00 local window`() {
-        val zone = ZoneId.of("Asia/Shanghai")
-        val morning = ZonedDateTime.of(2026, 12, 24, 8, 15, 0, 0, zone)
-        assertEquals(Duration.ofMinutes(45), delayUntilNextDailyWindow(morning))
-
-        val afternoon = ZonedDateTime.of(2026, 12, 24, 15, 0, 0, 0, zone)
-        assertEquals(Duration.ofHours(18), delayUntilNextDailyWindow(afternoon))
-
-        val exactNine = ZonedDateTime.of(2026, 12, 24, 9, 0, 0, 0, zone)
-        assertEquals(Duration.ofHours(24), delayUntilNextDailyWindow(exactNine))
+    fun `parses and sorts unique sync times with 10 00 default`() {
+        assertEquals(listOf(LocalTime.of(10, 0)), parseSyncTimes(null))
+        assertEquals(listOf(LocalTime.of(10, 0)), parseSyncTimes(""))
+        assertEquals(
+            listOf(LocalTime.of(10, 0), LocalTime.of(21, 30)),
+            parseSyncTimes("21:30,10:00,10:00,bad"),
+        )
+        assertEquals("10:00,21:30", formatSyncTimes(listOf(LocalTime.of(21, 30), LocalTime.of(10, 0))))
     }
 
     @Test
-    fun `skips background sync when manual or previous sync succeeded within 6 hours`() {
+    fun `computes delay until next scheduled slot across single and multiple daily times`() {
+        val zone = ZoneId.of("Asia/Shanghai")
+        val single = listOf(LocalTime.of(10, 0))
+        assertEquals(
+            Duration.ofMinutes(90),
+            delayUntilNextSync(ZonedDateTime.of(2026, 12, 24, 8, 30, 0, 0, zone), single),
+        )
+        assertEquals(
+            Duration.ofHours(24),
+            delayUntilNextSync(ZonedDateTime.of(2026, 12, 24, 10, 0, 0, 0, zone), single),
+        )
+
+        val multi = listOf(LocalTime.of(10, 0), LocalTime.of(21, 0))
+        assertEquals(
+            Duration.ofHours(10).plusMinutes(55),
+            delayUntilNextSync(ZonedDateTime.of(2026, 12, 24, 10, 5, 0, 0, zone), multi),
+        )
+        assertEquals(
+            Duration.ofHours(12).plusMinutes(30),
+            delayUntilNextSync(ZonedDateTime.of(2026, 12, 24, 21, 30, 0, 0, zone), multi),
+        )
+    }
+
+    @Test
+    fun `skips background sync only when a sync succeeded within 30 minutes`() {
         val now = 1_700_000_000_000L
-        assertTrue(shouldSkipBackgroundSync(lastSuccessMillis = now - Duration.ofHours(2).toMillis(), nowMillis = now))
-        assertFalse(shouldSkipBackgroundSync(lastSuccessMillis = now - Duration.ofHours(7).toMillis(), nowMillis = now))
+        assertTrue(shouldSkipBackgroundSync(lastSuccessMillis = now - Duration.ofMinutes(15).toMillis(), nowMillis = now))
+        assertFalse(shouldSkipBackgroundSync(lastSuccessMillis = now - Duration.ofMinutes(45).toMillis(), nowMillis = now))
         assertFalse(shouldSkipBackgroundSync(lastSuccessMillis = 0L, nowMillis = now))
     }
 }

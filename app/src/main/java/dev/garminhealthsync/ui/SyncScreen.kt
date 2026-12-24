@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -477,16 +476,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                 )
             } else {
                 TopAppBar(
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_brand_logo),
-                                contentDescription = stringResource(R.string.app_name),
-                                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)),
-                            )
-                            Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        }
-                    },
+                    title = {},
                     actions = {
                         IconButton(onClick = { showSettings = true }) {
                             Icon(

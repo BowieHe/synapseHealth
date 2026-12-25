@@ -19,6 +19,7 @@ object FlexokiColors {
     val BlueSoft = Color(0xFFE1EAF2)
     val Green = Color(0xFF66800B)
     val GreenSoft = Color(0xFFEDF0DF)
+    val Amber = Color(0xFFAD8301)
     val Red = Color(0xFFAF3029)
 }
 

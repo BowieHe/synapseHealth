@@ -54,8 +54,21 @@ class ScaleProfileStore(context: Context) {
             .apply()
     }
 
+    fun readSelectedDriverId(): String? =
+        prefs.getString(KEY_SELECTED_DRIVER_ID, null)?.takeIf { it.isNotBlank() }
+
+    fun saveSelectedDriverId(driverId: String?) {
+        val clean = driverId?.trim()?.takeIf { it.isNotEmpty() }
+        prefs.edit().apply {
+            if (clean == null) remove(KEY_SELECTED_DRIVER_ID) else putString(KEY_SELECTED_DRIVER_ID, clean)
+        }.apply()
+    }
+
     fun readDriverConfig(): ScaleDriverConfig =
-        ScaleDriverConfig(bindKeyHex = prefs.getString(KEY_S400_BIND_KEY, null)?.takeIf { it.isNotBlank() })
+        ScaleDriverConfig(
+            bindKeyHex = prefs.getString(KEY_S400_BIND_KEY, null)?.takeIf { it.isNotBlank() },
+            preferredDriverId = readSelectedDriverId(),
+        )
 
     fun saveS400BindKey(bindKeyHex: String?) {
         val clean = bindKeyHex?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
@@ -79,6 +92,7 @@ class ScaleProfileStore(context: Context) {
         private const val KEY_DEVICE_NAME = "device_name"
         private const val KEY_DEVICE_DRIVER_ID = "device_driver_id"
         private const val KEY_S400_BIND_KEY = "s400_bind_key"
+        private const val KEY_SELECTED_DRIVER_ID = "selected_driver_id"
         private const val KEY_HC_VERSION = "hc_version"
     }
 }

@@ -19,10 +19,12 @@
     <string name="action_done">完成</string>
     <string name="action_save">儲存</string>
     <string name="action_save_and_sync">儲存並同步</string>
+    <string name="action_authorize">前往授權</string>
+    <string name="action_not_now">暫不</string>
 
     <!-- Privacy rationale -->
     <string name="privacy_title">隱私與健康資料</string>
-    <string name="privacy_body_1">Garmin 金鑰與體脂秤資料僅儲存在本裝置上。SynapseHealth 讀取最近 30 天內的 Garmin 運動與健康資料，以及按需連線的藍牙體脂秤測量結果，並寫入 Health Connect，不會傳送至第三方伺服器。</string>
+    <string name="privacy_body_1">Garmin 金鑰與體脂秤資料僅儲存在本裝置上。SynapseHealth 讀取最近 30 天內的 Garmin 運動與健康資料，以及按需連線的藍牙體脂秤測量結果，並寫入 Health Connect；體脂秤資料不會同步至 Garmin，三星健康可從 Health Connect 讀取。不會傳送至第三方伺服器。</string>
     <string name="privacy_body_2">您隨時可在 Health Connect 撤銷寫入權限、刪除本機體脂秤記錄，或在 Garmin Connect 撤銷金鑰。</string>
 
     <!-- Home screen -->
@@ -47,23 +49,35 @@
     <!-- Settings screen -->
     <string name="settings_title">同步設定</string>
     <string name="setting_range_title">同步時間範圍</string>
-    <string name="setting_range_subtitle">%1$s 至 %2$s（最多 30 天）</string>
+    <string name="setting_range_value">%1$s 至 %2$s</string>
+    <string name="setting_range_max_days">最多 30 天</string>
     <string name="setting_auto_sync_title">每日自動同步</string>
-    <string name="setting_auto_sync_subtitle">依設定時間背景靜默同步（低電量不執行）</string>
-    <string name="setting_sync_times_title">每日同步時間</string>
-    <string name="setting_sync_times_subtitle">預設 10:00（適合睡醒後同步昨晚睡眠），點擊時間可直接修改。</string>
+    <string name="setting_auto_sync_subtitle">依設定時間背景同步，低電量時暫停</string>
+    <string name="setting_sync_times_title">同步時間</string>
+    <string name="setting_sync_times_subtitle">點擊時間可修改，預設 10:00 適合同步昨晚睡眠。</string>
     <string name="setting_language_title">語言</string>
     <string name="language_system">跟隨系統</string>
+    <string name="language_system_with_current">跟隨系統 · %1$s</string>
+    <string name="action_add">新增</string>
     <string name="dialog_language_title">選擇語言</string>
+    <string name="settings_section_services">連線服務</string>
     <string name="setting_garmin_title">Garmin Connect</string>
-    <string name="setting_garmin_saved">金鑰已加密儲存在本機</string>
+    <string name="setting_garmin_saved">已儲存連線金鑰</string>
     <string name="setting_garmin_missing">尚未設定 Personal API Key</string>
     <string name="setting_hc_title">Health Connect</string>
     <string name="setting_hc_unavailable">此裝置目前無法使用</string>
-    <string name="setting_hc_granted">已授權運動、睡眠與日常健康寫入</string>
+    <string name="setting_hc_granted">已授權運動、睡眠與日常健康資料</string>
     <string name="setting_hc_missing">尚未授予全部寫入權限</string>
+    <string name="status_connected">已連線</string>
+    <string name="status_needs_config">需要設定</string>
+    <string name="status_needs_auth">需要授權</string>
+    <string name="status_unavailable">無法使用</string>
+    <string name="status_not_set">未設定</string>
 
     <!-- Dialogs -->
+    <string name="dialog_permissions_title">授權 Health Connect</string>
+    <string name="dialog_permissions_body">SynapseHealth 需要 Health Connect 寫入權限，才能同步 Garmin 資料與體脂秤測量資料；三星健康接著可從 Health Connect 讀取這些資料。</string>
+
     <string name="dialog_key_title">輸入 Garmin API Key</string>
     <string name="dialog_key_hint">金鑰將加密儲存在本裝置上。</string>
     <string name="dialog_key_label">Personal API Key</string>
@@ -146,16 +160,27 @@
     <string name="scale_msg_exported">已匯出 30 天測量 JSON。</string>
     <string name="scale_msg_retried">已補同步 %1$d 筆記錄至 Health Connect。</string>
     <string name="scale_error_ble_permission">需要藍牙與位置權限才能掃描體脂秤廣播。</string>
-    <string name="scale_error_bind_key_required">小米 S400 需在設定中填寫 32 位 Bind Key。</string>
+    <string name="scale_error_bind_key_required">小米 S400 需在體脂秤設定中填寫 32 位 Bind Key。</string>
     <string name="scale_error_save_failed">儲存測量記錄失敗。</string>
     <string name="scale_error_sync_failed">寫入 Health Connect 失敗，記錄已保留於本機可重試。</string>
     <string name="scale_error_export_failed">匯出 JSON 失敗。</string>
 
+    <string name="setting_scale_page_title">體脂秤</string>
+    <string name="setting_scale_page_subtitle">已記住的裝置、型號與小米 S400 金鑰</string>
+    <string name="setting_scale_model_title">體脂秤型號</string>
+    <string name="scale_model_auto">自動辨識</string>
+    <string name="scale_model_xiaomi_s400">小米 S400 體脂秤</string>
+    <string name="scale_model_xiaomi_mi">小米體脂秤 1/2 / 體脂秤 2</string>
+    <string name="scale_model_afu_a1">沃萊 A1（Welland A1）</string>
+    <string name="scale_model_afu_b1">薄荷 B1（Boohee B1）</string>
+    <string name="setting_scale_model_s400_hint">選擇小米 S400 時需填寫下方 Bind Key；僅掃描此型號。</string>
+    <string name="setting_scale_model_auto_hint">自動辨識附近支援的體脂秤；也可指定型號以加快連線。</string>
     <string name="setting_scale_profile_title">體脂秤個人資料</string>
     <string name="setting_scale_profile_value">%1$d cm · %2$d 年 · %3$s</string>
     <string name="setting_scale_profile_missing">請填寫身高、出生年份與性別以計算體脂率</string>
     <string name="setting_scale_device_title">已記住的體脂秤</string>
     <string name="setting_scale_device_none">尚未記住裝置</string>
+    <string name="setting_scale_device_mac">MAC %1$s</string>
     <string name="setting_s400_key_title">小米 S400 Bind Key</string>
     <string name="setting_s400_key_saved">已儲存 32 位金鑰</string>
     <string name="setting_s400_key_empty">可選 · 僅加密版小米 S400 需要</string>

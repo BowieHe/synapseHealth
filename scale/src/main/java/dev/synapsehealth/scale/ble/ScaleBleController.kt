@@ -17,12 +17,14 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelUuid
 import dev.synapsehealth.scale.api.BroadcastScaleDriver
 import dev.synapsehealth.scale.api.GattScaleDriver
 import dev.synapsehealth.scale.api.GattWriteCommand
@@ -82,6 +84,7 @@ class ScaleBleController(
     private var sessionActive = false
     private var directConnectAttempted = false
     private var pendingCloseAfterWrites = false
+    private var activeAutoListen = false
 
     private sealed interface GattOp {
         data class EnableNotify(val characteristic: BluetoothGattCharacteristic) : GattOp
@@ -140,6 +143,7 @@ class ScaleBleController(
         remembered: RememberedTarget?,
         driverConfig: ScaleDriverConfig,
         callbacks: ScaleBleCallbacks,
+        autoListen: Boolean = false,
     ) {
         stop()
         val btAdapter = adapter
@@ -154,9 +158,13 @@ class ScaleBleController(
         activeCallbacks = callbacks
         directConnectAttempted = false
         pendingCloseAfterWrites = false
+        activeAutoListen = autoListen
 
+        val preferredDriverId = driverConfig.preferredDriverId
         val rememberedDriver = remembered?.let { registry.byId(it.driverId) }
-        if (remembered != null && rememberedDriver is GattScaleDriver) {
+        val rememberedMatchesPreferred = preferredDriverId == null ||
+            remembered?.driverId == preferredDriverId
+        if (remembered != null && rememberedMatchesPreferred && rememberedDriver is GattScaleDriver) {
             directConnectAttempted = true
             activeDriver = rememberedDriver.apply { reset() }
             activeMac = remembered.macAddress
@@ -224,10 +232,16 @@ class ScaleBleController(
             }
         }
         scanCallback = callback
+        val scanMode = if (activeAutoListen) {
+            ScanSettings.SCAN_MODE_BALANCED
+        } else {
+            ScanSettings.SCAN_MODE_LOW_LATENCY
+        }
         val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setScanMode(scanMode)
             .build()
-        btScanner.startScan(null, settings, callback)
+        val filters = if (activeAutoListen) autoScanFilters() else null
+        btScanner.startScan(filters, settings, callback)
         mainHandler.removeCallbacks(scanSessionTimeout)
         mainHandler.postDelayed(scanSessionTimeout, SCAN_TIMEOUT_MS)
     }
@@ -242,6 +256,8 @@ class ScaleBleController(
         if (gatt != null || current is BroadcastScaleDriver) return
 
         val matched = registry.identify(packet) ?: return
+        val preferredDriverId = activeDriverConfig.preferredDriverId
+        if (preferredDriverId != null && matched.descriptor.id != preferredDriverId) return
         matched.reset()
         activeDriver = matched
         activeMac = packet.macAddress
@@ -575,6 +591,24 @@ class ScaleBleController(
             manufacturerData = manufacturerData,
             rawBytes = record?.bytes ?: ByteArray(0),
         )
+    }
+
+    private fun autoScanFilters(): List<ScanFilter> {
+        val filters = mutableListOf<ScanFilter>()
+        listOf(0x181B, 0x181D, 0xFFB0, 0xFC50, 0x27AC).forEach { shortUuid ->
+            filters.add(
+                ScanFilter.Builder()
+                    .setServiceUuid(ParcelUuid(ScaleDriverRegistry.uuid16(shortUuid)))
+                    .build(),
+            )
+        }
+        // AFU-WL-TZ-A1 advertises an Apple iBeacon manufacturer payload (0x004C: 02 15 ...).
+        filters.add(
+            ScanFilter.Builder()
+                .setManufacturerData(0x004C, byteArrayOf(0x02, 0x15))
+                .build(),
+        )
+        return filters
     }
 
     private fun stopScanOnly() {

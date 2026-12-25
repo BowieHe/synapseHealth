@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Vault Boy Mascot</title>
+
+    <style>
+        body {
+            margin: 0;
+            background: #f3f0e6;
+            font-family: Arial, sans-serif;
+            text-align: center;
+        }
+
+        .stage {
+            width: 100%;
+            max-width: 420px;
+            height: 440px;
+            margin: 30px auto;
+            overflow: hidden;
+            position: relative;
+        }
+
+        svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        .hair {
+            fill: #ffda43;
+        }
+
+        .skin {
+            fill: #ffcf9d;
+        }
+
+        .suit {
+            fill: #23609a;
+        }
+
+        .yellow {
+            fill: #f4c43e;
+        }
+
+        .outline {
+            stroke: #171717;
+            stroke-width: 5;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        /* 低头动作 */
+        #head {
+            transform-origin: 150px 130px;
+            transition: transform .4s ease;
+        }
+
+        #pupil-left,
+        #pupil-right {
+            transition: transform .4s ease;
+        }
+
+        #mouth-open {
+            display: none;
+        }
+
+        .look-down #head {
+            transform: rotate(15deg) translate(2px, 8px);
+        }
+
+        .look-down #pupil-left,
+        .look-down #pupil-right {
+            transform: translateY(8px);
+        }
+
+        .look-down #mouth-smile {
+            display: none;
+        }
+
+        .look-down #mouth-open {
+            display: block;
+        }
+
+        button {
+            border: 0;
+            padding: 12px 22px;
+            margin: 5px;
+            background: #244f7c;
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="stage" id="character">
+        <svg viewBox="0 0 300 340" xmlns="http://www.w3.org/2000/svg">
+
+            <!-- 身体 -->
+            <path class="suit outline" d="M45 330 Q45 235 105 215
+           L195 215 Q260 235 260 330 Z" />
+
+            <!-- 黄色衣领 -->
+            <path class="yellow outline" d="M105 215 L150 260 L195 215
+           L180 205 L120 205 Z" />
+
+            <!-- 脖子 -->
+            <path class="skin outline" d="M122 180 L178 180 L178 225
+           Q150 248 122 225 Z" />
+
+            <!-- 头部 -->
+            <g id="head">
+
+                <!-- 耳朵 -->
+                <circle class="skin outline" cx="65" cy="130" r="20" />
+                <circle class="skin outline" cx="235" cy="130" r="20" />
+
+                <!-- 脸 -->
+                <path class="skin outline" d="M150 35
+             C88 35 67 75 72 145
+             C75 205 112 225 150 230
+             C188 225 225 205 228 145
+             C233 75 212 35 150 35 Z" />
+
+                <!-- 金色头发 -->
+                <path class="hair outline" d="M72 125
+             C52 75 82 30 115 35
+             C140 5 160 28 173 30
+             C210 20 237 65 225 120
+             L207 92
+             C185 80 170 68 150 80
+             C125 90 105 75 90 105 Z" />
+
+                <!-- 眉毛 -->
+                <path d="M105 112 Q120 101 133 110" fill="none" class="outline" />
+                <path d="M169 110 Q185 100 198 112" fill="none" class="outline" />
+
+                <!-- 眼睛 -->
+                <ellipse cx="119" cy="137" rx="7" ry="11" fill="#171717" />
+                <ellipse cx="184" cy="137" rx="7" ry="11" fill="#171717" />
+
+                <!-- 低头时的眼神 -->
+                <circle id="pupil-left" cx="119" cy="137" r="3" fill="white" />
+                <circle id="pupil-right" cx="184" cy="137" r="3" fill="white" />
+
+                <!-- 鼻子 -->
+                <path d="M148 140 Q137 160 151 162" fill="none" class="outline" />
+
+                <!-- 默认微笑 -->
+                <path id="mouth-smile" d="M110 177 Q150 210 192 177
+             Q175 220 150 217
+             Q125 215 110 177 Z" fill="white" class="outline" />
+
+                <!-- 低头时的专注表情 -->
+                <path id="mouth-open" d="M133 183 Q153 174 171 183
+             Q160 202 145 199 Z" fill="#a63a27" class="outline" />
+
+            </g>
+
+            <!-- 右手：竖起大拇指 -->
+            <g class="skin outline">
+                <path d="M225 255
+             Q220 225 230 195
+             Q239 180 250 192
+             Q260 202 253 240
+             L270 245
+             Q282 250 280 265
+             Q277 280 263 280
+             L233 280
+             Q215 275 225 255 Z" />
+                <path d="M232 255 Q250 246 265 255" fill="none" />
+                <path d="M235 270 Q253 262 270 270" fill="none" />
+            </g>
+
+            <!-- 手表 -->
+            <g>
+                <rect x="45" y="245" width="55" height="65" rx="12" fill="#171717" />
+                <circle cx="72" cy="276" r="20" fill="#303b3a" stroke="#111" stroke-width="4" />
+                <circle cx="72" cy="276" r="13" fill="#141b1a" />
+                <path d="M72 266 L72 276 L81 282" stroke="white" stroke-width="2" fill="none" />
+            </g>
+
+        </svg>
+    </div>
+
+    <button onclick="setPose(false)">👍 默认动作</button>
+    <button onclick="setPose(true)">👇 低头看数字</button>
+
+    <script>
+        function setPose(lookDown) {
+            document.getElementById("character")
+                .classList.toggle("look-down", lookDown);
+        }
+    </script>
+
+</body>
+
+</html>

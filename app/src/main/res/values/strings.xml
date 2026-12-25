@@ -19,10 +19,12 @@
     <string name="action_done">Done</string>
     <string name="action_save">Save</string>
     <string name="action_save_and_sync">Save &amp; Sync</string>
+    <string name="action_authorize">Authorize</string>
+    <string name="action_not_now">Not Now</string>
 
     <!-- Privacy rationale -->
     <string name="privacy_title">Privacy &amp; Health Data</string>
-    <string name="privacy_body_1">Your Garmin key and body-scale profile stay encrypted/local on this device. SynapseHealth reads up to 30 days of Garmin workouts and wellness data plus on-demand Bluetooth scale measurements, and writes standard health records to Health Connect. No data is sent to third-party servers.</string>
+    <string name="privacy_body_1">Your Garmin key and body-scale profile stay encrypted/local on this device. SynapseHealth reads up to 30 days of Garmin workouts and wellness data plus on-demand Bluetooth scale measurements, and writes standard health records to Health Connect. Scale data is never synced to Garmin; Samsung Health can read it from Health Connect. No data is sent to third-party servers.</string>
     <string name="privacy_body_2">You can revoke write permissions in Health Connect, delete local scale records, or revoke your Garmin API key at any time.</string>
 
     <!-- Home screen -->
@@ -47,23 +49,35 @@
     <!-- Settings screen -->
     <string name="settings_title">Sync Settings</string>
     <string name="setting_range_title">Sync Date Range</string>
-    <string name="setting_range_subtitle">%1$s to %2$s (max 30 days)</string>
+    <string name="setting_range_value">%1$s to %2$s</string>
+    <string name="setting_range_max_days">Max 30 days</string>
     <string name="setting_auto_sync_title">Daily Auto Sync</string>
-    <string name="setting_auto_sync_subtitle">Runs quietly at scheduled times (skips on low battery)</string>
-    <string name="setting_sync_times_title">Daily Sync Times</string>
-    <string name="setting_sync_times_subtitle">Default 10:00 (ideal for syncing last night\'s sleep). Tap a time to edit.</string>
+    <string name="setting_auto_sync_subtitle">Runs in background at set times; pauses on low battery</string>
+    <string name="setting_sync_times_title">Sync Time</string>
+    <string name="setting_sync_times_subtitle">Tap a time to edit. Default 10:00 suits syncing last night\'s sleep.</string>
     <string name="setting_language_title">Language</string>
     <string name="language_system">Follow system</string>
+    <string name="language_system_with_current">Follow system · %1$s</string>
+    <string name="action_add">Add</string>
     <string name="dialog_language_title">Choose Language</string>
+    <string name="settings_section_services">Connected Services</string>
     <string name="setting_garmin_title">Garmin Connect</string>
-    <string name="setting_garmin_saved">API key encrypted on device</string>
+    <string name="setting_garmin_saved">Connection key saved</string>
     <string name="setting_garmin_missing">Personal API Key not set</string>
     <string name="setting_hc_title">Health Connect</string>
     <string name="setting_hc_unavailable">Unavailable on this device</string>
-    <string name="setting_hc_granted">Write permissions granted</string>
+    <string name="setting_hc_granted">Workouts, sleep &amp; daily health data authorized</string>
     <string name="setting_hc_missing">Write permissions required</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_needs_config">Needs setup</string>
+    <string name="status_needs_auth">Needs permission</string>
+    <string name="status_unavailable">Unavailable</string>
+    <string name="status_not_set">Not set</string>
 
     <!-- Dialogs -->
+    <string name="dialog_permissions_title">Authorize Health Connect</string>
+    <string name="dialog_permissions_body">SynapseHealth needs Health Connect write permissions to sync Garmin data and body-scale measurements. Samsung Health can then read them from Health Connect.</string>
+
     <string name="dialog_key_title">Garmin Personal API Key</string>
     <string name="dialog_key_hint">Encrypted and stored locally on this device.</string>
     <string name="dialog_key_label">Personal API Key</string>
@@ -146,16 +160,27 @@
     <string name="scale_msg_exported">30-day scale JSON exported.</string>
     <string name="scale_msg_retried">Synced %1$d measurement(s) to Health Connect.</string>
     <string name="scale_error_ble_permission">Bluetooth &amp; Location permissions are required to scan the scale.</string>
-    <string name="scale_error_bind_key_required">Xiaomi S400 requires a 32-char Bind Key in Settings.</string>
+    <string name="scale_error_bind_key_required">Xiaomi S400 requires a 32-char Bind Key in Body Scale settings.</string>
     <string name="scale_error_save_failed">Failed to save measurement.</string>
     <string name="scale_error_sync_failed">Health Connect sync failed. Saved locally for retry.</string>
     <string name="scale_error_export_failed">Failed to export JSON.</string>
 
+    <string name="setting_scale_page_title">Body Scale</string>
+    <string name="setting_scale_page_subtitle">Remembered scale, model &amp; Xiaomi S400 key</string>
+    <string name="setting_scale_model_title">Scale Model</string>
+    <string name="scale_model_auto">Auto-detect</string>
+    <string name="scale_model_xiaomi_s400">Xiaomi Body Composition Scale S400</string>
+    <string name="scale_model_xiaomi_mi">Xiaomi Mi Scale 1/2 &amp; Body Composition Scale 2</string>
+    <string name="scale_model_afu_a1">Welland A1 (AFU-WL-TZ-A1)</string>
+    <string name="scale_model_afu_b1">Boohee B1 (AFU-BH-TZ-B1)</string>
+    <string name="setting_scale_model_s400_hint">Xiaomi S400 requires the Bind Key below. Only S400 broadcasts will be scanned.</string>
+    <string name="setting_scale_model_auto_hint">Auto-detect nearby supported scales, or pick a model to speed up connection.</string>
     <string name="setting_scale_profile_title">Body Scale Profile</string>
     <string name="setting_scale_profile_value">%1$d cm · %2$d · %3$s</string>
     <string name="setting_scale_profile_missing">Set height, birth year &amp; sex for body fat</string>
     <string name="setting_scale_device_title">Remembered Scale</string>
     <string name="setting_scale_device_none">None remembered yet</string>
+    <string name="setting_scale_device_mac">MAC %1$s</string>
     <string name="setting_s400_key_title">Xiaomi S400 Bind Key</string>
     <string name="setting_s400_key_saved">32-character key saved</string>
     <string name="setting_s400_key_empty">Optional · Only needed for encrypted S400</string>

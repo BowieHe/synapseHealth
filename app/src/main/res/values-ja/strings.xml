@@ -19,10 +19,12 @@
     <string name="action_done">完了</string>
     <string name="action_save">保存</string>
     <string name="action_save_and_sync">保存して同期</string>
+    <string name="action_authorize">許可する</string>
+    <string name="action_not_now">後で</string>
 
     <!-- Privacy rationale -->
     <string name="privacy_title">プライバシーと健康データ</string>
-    <string name="privacy_body_1">Garmin キーおよび体組成計プロフィールはこの端末にローカル保存されます。SynapseHealth は直近 30 日間の Garmin データと Bluetooth 体組成計の測定値を読み取り、Health Connect に書き込みます。第三者サーバーへは一切送信しません。</string>
+    <string name="privacy_body_1">Garmin キーおよび体組成計プロフィールはこの端末にローカル保存されます。SynapseHealth は直近 30 日間の Garmin データと Bluetooth 体組成計の測定値を読み取り、Health Connect に書き込みます。体組成計データは Garmin へ同期されず、Samsung Health が Health Connect から読み取れます。第三者サーバーへは一切送信しません。</string>
     <string name="privacy_body_2">Health Connect で書き込み権限をいつでも取り消し、ローカル測定履歴の削除や Garmin API キーの無効化が可能です。</string>
 
     <!-- Home screen -->
@@ -47,23 +49,35 @@
     <!-- Settings screen -->
     <string name="settings_title">同期設定</string>
     <string name="setting_range_title">同期期間</string>
-    <string name="setting_range_subtitle">%1$s 〜 %2$s（最大 30 日間）</string>
+    <string name="setting_range_value">%1$s 〜 %2$s</string>
+    <string name="setting_range_max_days">最大 30 日間</string>
     <string name="setting_auto_sync_title">毎日の自動同期</string>
-    <string name="setting_auto_sync_subtitle">指定時刻にバックグラウンドで自動同期（低バッテリー時は停止）</string>
-    <string name="setting_sync_times_title">毎日の同期時刻</string>
-    <string name="setting_sync_times_subtitle">デフォルト 10:00（起床後の睡眠同期に最適）。時刻をタップして編集できます。</string>
+    <string name="setting_auto_sync_subtitle">指定時刻にバックグラウンドで同期（低バッテリー時は一時停止）</string>
+    <string name="setting_sync_times_title">同期時刻</string>
+    <string name="setting_sync_times_subtitle">時刻をタップして編集。デフォルト 10:00 は昨夜の睡眠同期に最適です。</string>
     <string name="setting_language_title">言語</string>
     <string name="language_system">システムに従う</string>
+    <string name="language_system_with_current">システムに従う · %1$s</string>
+    <string name="action_add">追加</string>
     <string name="dialog_language_title">言語を選択</string>
+    <string name="settings_section_services">接続サービス</string>
     <string name="setting_garmin_title">Garmin Connect</string>
-    <string name="setting_garmin_saved">API キーは端末内に暗号化保存済み</string>
+    <string name="setting_garmin_saved">接続キーを保存済み</string>
     <string name="setting_garmin_missing">Personal API Key が未設定です</string>
     <string name="setting_hc_title">Health Connect</string>
     <string name="setting_hc_unavailable">この端末では利用できません</string>
-    <string name="setting_hc_granted">書き込み権限が許可されています</string>
+    <string name="setting_hc_granted">運動・睡眠・日常健康データの書き込みを許可済み</string>
     <string name="setting_hc_missing">すべての書き込み権限が必要です</string>
+    <string name="status_connected">接続済み</string>
+    <string name="status_needs_config">要設定</string>
+    <string name="status_needs_auth">権限が必要</string>
+    <string name="status_unavailable">利用不可</string>
+    <string name="status_not_set">未設定</string>
 
     <!-- Dialogs -->
+    <string name="dialog_permissions_title">Health Connect を許可</string>
+    <string name="dialog_permissions_body">SynapseHealth が Garmin データと体組成計の測定値を同期するには、Health Connect の書き込み権限が必要です。Samsung Health は Health Connect からこれらのデータを読み取れます。</string>
+
     <string name="dialog_key_title">Garmin Personal API Key</string>
     <string name="dialog_key_hint">この端末に暗号化して保存されます。</string>
     <string name="dialog_key_label">Personal API Key</string>
@@ -146,16 +160,27 @@
     <string name="scale_msg_exported">30 日分の JSON をエクスポートしました。</string>
     <string name="scale_msg_retried">%1$d 件の記録を Health Connect に同期しました。</string>
     <string name="scale_error_ble_permission">体組成計のスキャンには Bluetooth と位置情報の権限が必要です。</string>
-    <string name="scale_error_bind_key_required">Xiaomi S400 には設定で 32 桁の Bind Key が必要です。</string>
+    <string name="scale_error_bind_key_required">Xiaomi S400 には体組成計設定で 32 桁の Bind Key が必要です。</string>
     <string name="scale_error_save_failed">測定記録の保存に失敗しました。</string>
     <string name="scale_error_sync_failed">Health Connect への同期に失敗しました。ローカルに保存済みです。</string>
     <string name="scale_error_export_failed">JSON のエクスポートに失敗しました。</string>
 
+    <string name="setting_scale_page_title">体組成計</string>
+    <string name="setting_scale_page_subtitle">記憶済みの体組成計・モデル・Xiaomi S400 キー</string>
+    <string name="setting_scale_model_title">体組成計モデル</string>
+    <string name="scale_model_auto">自動検出</string>
+    <string name="scale_model_xiaomi_s400">Xiaomi 体組成計 S400</string>
+    <string name="scale_model_xiaomi_mi">Xiaomi 体組成計 1/2 / 体組成計 2</string>
+    <string name="scale_model_afu_a1">Welland A1（AFU-WL-TZ-A1）</string>
+    <string name="scale_model_afu_b1">Boohee B1（AFU-BH-TZ-B1）</string>
+    <string name="setting_scale_model_s400_hint">Xiaomi S400 を選ぶと下の Bind Key が必要です。このモデルのみスキャンします。</string>
+    <string name="setting_scale_model_auto_hint">近くの対応体組成計を自動検出します。モデルを指定すると接続が速くなります。</string>
     <string name="setting_scale_profile_title">体組成計プロフィール</string>
     <string name="setting_scale_profile_value">%1$d cm · %2$d 年 · %3$s</string>
     <string name="setting_scale_profile_missing">体脂肪率計算のため身長・生年・性別を設定してください</string>
     <string name="setting_scale_device_title">記憶済みの体組成計</string>
     <string name="setting_scale_device_none">まだ登録されていません</string>
+    <string name="setting_scale_device_mac">MAC %1$s</string>
     <string name="setting_s400_key_title">Xiaomi S400 Bind Key</string>
     <string name="setting_s400_key_saved">32 桁のキーを保存済み</string>
     <string name="setting_s400_key_empty">任意 · 暗号化対応 Xiaomi S400 のみ必要</string>

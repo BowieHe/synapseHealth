@@ -42,6 +42,7 @@ data class ScaleScanPacket(
 
 data class ScaleDriverConfig(
     val bindKeyHex: String? = null,
+    val preferredDriverId: String? = null,
 )
 
 data class ScaleReading(

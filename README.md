@@ -17,7 +17,7 @@
 
 ## 📑 Features
 
-SynapseHealth brings personal health data from multiple sources directly into **Android Health Connect** (so **Samsung Health** and any other authorized Health Connect app can read them seamlessly). All keys, scale readings, and body composition metrics stay strictly on-device—zero third-party backend involved.
+SynapseHealth brings personal health data from multiple sources directly into **Android Health Connect** (so **Samsung Health** and any other authorized Health Connect app can read them seamlessly). Scale readings are written **only** to Health Connect—never uploaded to Garmin—and Samsung Health syncs them from Health Connect. All keys, scale readings, and body composition metrics stay strictly on-device—zero third-party backend involved.
 
 - **🏃 Full Garmin Connect Sync**: Pulls workouts & FIT details (`ExerciseSessionRecord`, `TotalCaloriesBurnedRecord`, `ActiveCaloriesBurnedRecord`, `DistanceRecord`, `ElevationGainedRecord`, `HeartRateRecord`, `SpeedRecord`, `PowerRecord`, `StepsCadenceRecord`, `CyclingPedalingCadenceRecord`, `ExerciseRoute`) plus sleep & naps, daily heart rate, **resting heart rate**, **HRV (RMSSD)**, **VO2 Max**, SpO2, **hydration**, body composition, and daily steps with accurate local timezone offsets.
 - **⚖️ Modular BLE Body Scale Library (`:scale`)**: Self-contained Gradle module (`dev.synapsehealth.scale`) with a pluggable `ScaleDriver` / `ScaleDriverRegistry` architecture supporting both **BLE GATT** and **BLE Broadcast** scales—zero background BLE services:
@@ -25,7 +25,7 @@ SynapseHealth brings personal health data from multiple sources directly into **
   - **Alibaba Ant Afu × Boohee B1** (`AFU-BH-TZ-B1`, BLE GATT `0xFC50`)
   - **Xiaomi Mi Scale 1 / 2 & Body Composition Scale 2** (`MI_SCALE` / `MIBFS` / `MIBCS`, unencrypted `0x181D` / `0x181B` broadcast)
   - **Xiaomi Body Composition Scale S400** (`0x181B` AES-CCM encrypted broadcast with optional 32-hex Bind Key)
-- **🗂️ 30-Day Lossless Local Scale Ledger**: Saves raw impedance (Ω), profile snapshot, full derived metrics (BMI, body fat %, BMR, lean mass, body water, bone mass, visceral fat, protein %, skeletal muscle %), and Health Connect sync status with automatic 30-day rolling pruning, one-tap retry, and SAF JSON export.
+- **🗂️ 30-Day Lossless Local Scale Ledger**: Saves raw impedance (Ω), profile snapshot, full derived metrics (BMI, body fat %, BMR, lean mass, body water, bone mass, visceral fat, protein %, skeletal muscle %), and Health Connect sync status with automatic 30-day rolling pruning, one-tap retry, and SAF JSON export. Scale readings are only written to Health Connect (then readable by Samsung Health), never synced to Garmin.
 - **🔋 Low-Power Scheduled Garmin Sync**: Configurable daily sync times (defaults to `10:00`), zero background resident services, low-battery safe.
 - **🎨 Native Material 3 & Multi-Language**: Flexoki Green theme, iconified controls, and in-app language switching (**English**, **简体中文**, **繁體中文**, **日本語**, or Follow System).
 

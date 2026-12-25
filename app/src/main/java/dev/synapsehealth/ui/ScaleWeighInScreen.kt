@@ -105,7 +105,7 @@ fun ScaleWeighInContent(
     ledger: ScaleMeasurementLedger,
     healthConnectAvailable: Boolean,
     onRequestHealthPermissions: () -> Unit,
-    onOpenSettingsForBindKey: () -> Unit,
+    onOpenSettingsForBindKey: (driverId: String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -165,7 +165,7 @@ fun ScaleWeighInContent(
 
                 override fun onConfigRequired(driverId: String, key: String) {
                     uiState = WeighInUiState.Error(context.getString(R.string.scale_error_bind_key_required))
-                    onOpenSettingsForBindKey()
+                    onOpenSettingsForBindKey(driverId)
                 }
 
                 override fun onError(message: String) {

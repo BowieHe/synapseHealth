@@ -61,6 +61,7 @@ object WellnessRecordMapper {
                     ),
                     title = "Garmin 睡眠",
                     notes = noteParts.takeIf { it.isNotEmpty() }?.joinToString(" · "),
+                    stages = sleepStages(summary),
                 ),
             )
         }
@@ -84,6 +85,50 @@ object WellnessRecordMapper {
             )
         }
         return records
+    }
+
+    /**
+     * Garmin's daily sleep summary endpoint only provides per-stage totals, not a stage timeline.
+     * Health Connect consumers calculate deep/light/REM/awake durations from [SleepSessionRecord.Stage]
+     * intervals, so emit contiguous stage segments whose durations match the Garmin totals.
+     */
+    private fun sleepStages(summary: GarminSleepSummary): List<SleepSessionRecord.Stage> {
+        val sessionMillis = Duration.between(summary.start, summary.end).toMillis()
+        if (sessionMillis <= 0L) return emptyList()
+        val requested = listOf(
+            summary.lightSeconds to SleepSessionRecord.STAGE_TYPE_LIGHT,
+            summary.deepSeconds to SleepSessionRecord.STAGE_TYPE_DEEP,
+            summary.remSeconds to SleepSessionRecord.STAGE_TYPE_REM,
+            summary.awakeSeconds to SleepSessionRecord.STAGE_TYPE_AWAKE,
+        ).mapNotNull { (seconds, type) ->
+            seconds?.takeIf { it > 0 }?.let { it.toLong() * 1_000L to type }
+        }
+        if (requested.isEmpty()) return emptyList()
+
+        val requestedTotalMillis = requested.sumOf { it.first }
+        val scale = if (requestedTotalMillis > sessionMillis) {
+            sessionMillis.toDouble() / requestedTotalMillis.toDouble()
+        } else {
+            1.0
+        }
+        var cursor = summary.start
+        val stages = mutableListOf<SleepSessionRecord.Stage>()
+        for ((millis, type) in requested) {
+            if (!cursor.isBefore(summary.end)) break
+            val durationMillis = if (scale == 1.0) millis else (millis * scale).toLong()
+            if (durationMillis <= 0L) continue
+            val stageEnd = minOf(cursor.plusMillis(durationMillis), summary.end)
+            if (!stageEnd.isAfter(cursor)) continue
+            stages.add(
+                SleepSessionRecord.Stage(
+                    startTime = cursor,
+                    endTime = stageEnd,
+                    stage = type,
+                ),
+            )
+            cursor = stageEnd
+        }
+        return stages
     }
 
     fun dailyHeartRateToRecord(

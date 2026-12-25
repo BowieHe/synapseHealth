@@ -7,6 +7,7 @@ import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.HydrationRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.WeightRecord
 import dev.synapsehealth.data.garmin.GarminDailyHeartRate
@@ -18,6 +19,7 @@ import dev.synapsehealth.data.garmin.GarminSleepSummary
 import dev.synapsehealth.data.garmin.GarminSpO2Sample
 import dev.synapsehealth.data.garmin.GarminVo2MaxEntry
 import dev.synapsehealth.data.garmin.GarminWeightEntry
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -64,9 +66,47 @@ class WellnessRecordMapperTest {
         assertTrue(night.notes!!.contains("深睡"))
         assertTrue(night.notes!!.contains("REM"))
 
+        val stageSeconds = night.stages.groupBy({ it.stage }) { Duration.between(it.startTime, it.endTime).seconds }
+        assertEquals(5400L, stageSeconds.getValue(SleepSessionRecord.STAGE_TYPE_DEEP).sum())
+        assertEquals(14400L, stageSeconds.getValue(SleepSessionRecord.STAGE_TYPE_LIGHT).sum())
+        assertEquals(4800L, stageSeconds.getValue(SleepSessionRecord.STAGE_TYPE_REM).sum())
+        assertEquals(900L, stageSeconds.getValue(SleepSessionRecord.STAGE_TYPE_AWAKE).sum())
+        assertEquals(sleepStart, night.stages.first().startTime)
+        assertTrue(night.stages.all { !it.startTime.isBefore(sleepStart) && !it.endTime.isAfter(sleepEnd) })
+        night.stages.zipWithNext().forEach { (first, second) ->
+            assertTrue(!second.startTime.isBefore(first.endTime))
+        }
+
         val nap = records[1]
         assertEquals(ZoneOffset.ofHours(8), nap.startZoneOffset)
         assertTrue(nap.metadata.clientRecordId!!.startsWith("garmin-nap-2026-03-09-"))
+    }
+
+    @Test
+    fun `scales sleep stages that exceed session duration to fit the session`() {
+        val start = Instant.parse("2026-03-08T15:00:00Z")
+        val end = Instant.parse("2026-03-08T16:00:00Z")
+        val summary = GarminSleepSummary(
+            calendarDate = LocalDate.parse("2026-03-09"),
+            start = start,
+            end = end,
+            localStart = start,
+            deepSeconds = 1800,
+            lightSeconds = 3600,
+            remSeconds = 1800,
+            awakeSeconds = 600,
+            naps = emptyList(),
+        )
+
+        val night = WellnessRecordMapper.sleepToRecords(summary, version = 1L, fallbackZone = zone).single()
+
+        assertTrue(night.stages.isNotEmpty())
+        assertTrue(night.stages.first().startTime >= start)
+        assertTrue(night.stages.last().endTime <= end)
+        night.stages.zipWithNext().forEach { (first, second) ->
+            assertTrue(!second.startTime.isBefore(first.endTime))
+        }
+        assertTrue(night.stages.sumOf { Duration.between(it.startTime, it.endTime).seconds } <= 3600L)
     }
 
     @Test

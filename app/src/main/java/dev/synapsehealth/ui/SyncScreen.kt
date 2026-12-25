@@ -163,11 +163,11 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     var permissionGranted by remember { mutableStateOf(false) }
     var available by remember { mutableStateOf(false) }
     var showPermissionPrompt by remember { mutableStateOf(false) }
-    var syncCompleted by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(syncCompleted) {
-        if (syncCompleted) {
+    var manualSyncCompleted by remember { mutableStateOf(false) }
+    LaunchedEffect(manualSyncCompleted) {
+        if (manualSyncCompleted) {
             kotlinx.coroutines.delay(1800L)
-            syncCompleted = false
+            manualSyncCompleted = false
         }
     }
     var busy by remember { mutableStateOf(false) }
@@ -262,6 +262,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     }
 
     fun beginSync() {
+        manualSyncCompleted = false
         progressFraction = 0f
         progressPhase = ""
         when (syncAction(hasKey, available, permissionGranted)) {
@@ -280,7 +281,6 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                 permissionLauncher.launch(requestPermissions)
             }
             SyncAction.Sync -> scope.launch {
-                syncCompleted = false
                 busy = true
                 isErrorMessage = false
                 progressPhase = context.getString(R.string.progress_prepare)
@@ -294,7 +294,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                     lastSuccess = stepsState.lastSuccess()
                     latestRecord = activityState.readLatestRecord()
                     message = context.getString(R.string.msg_sync_complete)
-                    syncCompleted = true
+                    manualSyncCompleted = true
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
                     isErrorMessage = true
@@ -698,6 +698,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                     dateStart = dateRange.first,
                     dateEnd = dateRange.second,
                     busy = busy,
+                    onSync = { beginSync() },
                     onEditRange = {
                         rangeStartInput = dateRange.first.toString()
                         rangeEndInput = dateRange.second.toString()
@@ -797,6 +798,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                 message = message,
                 progressPhase = progressPhase,
                 progressFraction = progressFraction,
+                manualSyncCompleted = manualSyncCompleted,
                 healthConnectAvailable = available,
                 healthConnectPermissionGranted = permissionGranted,
                 onSettingsClick = { route = ScreenRoute.Settings },

@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,8 +24,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,11 +48,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,13 +67,14 @@ private fun serviceStatusColor(status: ServiceStatus): Color = when (status) {
     ServiceStatus.Unavailable, ServiceStatus.NotSet -> Color(HomeDesignTokens.GRAPHITE)
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsContent(
     modifier: Modifier = Modifier,
     dateStart: LocalDate,
     dateEnd: LocalDate,
     busy: Boolean,
+    onSync: () -> Unit,
     onEditRange: () -> Unit,
     onSelectRangeDays: (Int) -> Unit,
     dailyEnabled: Boolean,
@@ -115,55 +113,56 @@ internal fun SettingsContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         SettingsGroup {
-            ListItem(
-                colors = listItemColors,
-                headlineContent = {
-                    Text("手动同步", fontWeight = FontWeight.SemiBold)
-                },
-                supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "同步最近 $rangeDays 天的数据",
-                            color = Color(HomeDesignTokens.INK),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            style = TextStyle(fontFeatureSettings = "tnum"),
-                        )
-                        Text(
-                            text = stringResource(R.string.setting_range_max_days),
-                            color = Color(HomeDesignTokens.GRAPHITE),
-                            fontSize = 11.sp,
-                        )
-                    }
-                },
-                trailingContent = {
-                    ExposedDropdownMenuBox(
-                        expanded = rangeMenuExpanded,
-                        onExpandedChange = { if (!busy) rangeMenuExpanded = it },
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("手动同步最近", fontWeight = FontWeight.SemiBold)
+                ExposedDropdownMenuBox(
+                    expanded = rangeMenuExpanded,
+                    onExpandedChange = { if (!busy) rangeMenuExpanded = it },
+                ) {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = { rangeMenuExpanded = true },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
                     ) {
-                        TextButton(
-                            enabled = !busy,
-                            onClick = { rangeMenuExpanded = true },
-                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                        ) {
-                            Text("$rangeDays 天", color = Color(HomeDesignTokens.SIGNAL), fontFamily = FontFamily.Monospace)
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = rangeMenuExpanded)
-                        }
-                        ExposedDropdownMenu(
-                            expanded = rangeMenuExpanded,
-                            onDismissRequest = { rangeMenuExpanded = false },
-                            containerColor = Color(HomeDesignTokens.PAPER),
-                        ) {
-                            listOf(7, 15, 30).forEach { days ->
-                                DropdownMenuItem(
-                                    text = { Text("最近 $days 天") },
-                                    onClick = { rangeMenuExpanded = false; onSelectRangeDays(days) },
-                                )
-                            }
+                        Text("$rangeDays", color = Color(HomeDesignTokens.SIGNAL), fontFamily = FontFamily.Monospace)
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = rangeMenuExpanded)
+                    }
+                    ExposedDropdownMenu(
+                        expanded = rangeMenuExpanded,
+                        onDismissRequest = { rangeMenuExpanded = false },
+                        containerColor = Color(HomeDesignTokens.PAPER),
+                    ) {
+                        listOf(7, 15, 30).forEach { days ->
+                            DropdownMenuItem(
+                                text = { Text("$days 天") },
+                                onClick = { rangeMenuExpanded = false; onSelectRangeDays(days) },
+                            )
                         }
                     }
-                },
-            )
+                }
+                Text("天", fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                IconButton(
+                    enabled = !busy,
+                    onClick = onSync,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.cd_sync_now),
+                        tint = if (busy) {
+                            Color(HomeDesignTokens.GRAPHITE).copy(alpha = 0.4f)
+                        } else {
+                            Color(HomeDesignTokens.INK)
+                        },
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
 
         SettingsGroup {
@@ -171,9 +170,6 @@ internal fun SettingsContent(
                 colors = listItemColors,
                 headlineContent = {
                     Text(stringResource(R.string.setting_auto_sync_title), fontWeight = FontWeight.SemiBold)
-                },
-                supportingContent = {
-                    Text(stringResource(R.string.setting_auto_sync_subtitle), fontSize = 12.sp)
                 },
                 trailingContent = {
                     Switch(
@@ -189,19 +185,13 @@ internal fun SettingsContent(
                     )
                 },
             )
-            HorizontalDivider(color = Color(HomeDesignTokens.HAIRLINE))
-
-            ListItem(
-                modifier = Modifier.alpha(if (dailyEnabled) 1f else 0.45f),
-                colors = listItemColors,
-                headlineContent = {
-                    Text(stringResource(R.string.setting_sync_times_title), fontWeight = FontWeight.SemiBold)
-                },
-                supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FlowRow(
+            if (dailyEnabled) {
+                ListItem(
+                    colors = listItemColors,
+                    headlineContent = {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             syncTimes.forEach { slot ->
                                 val canRemove = syncTimes.size > 1
@@ -228,29 +218,24 @@ internal fun SettingsContent(
                                 )
                             }
                         }
-                        Text(
-                            text = stringResource(R.string.setting_sync_times_subtitle),
-                            color = Color(HomeDesignTokens.GRAPHITE),
-                            fontSize = 11.sp,
-                        )
-                    }
-                },
-                trailingContent = {
-                    TextButton(
-                        enabled = timeEditable && canAddSyncTime,
-                        onClick = onAddSyncTime,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.cd_add_time),
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(2.dp))
-                        Text(stringResource(R.string.action_add), fontSize = 12.sp)
-                    }
-                },
-            )
+                    },
+                    trailingContent = {
+                        TextButton(
+                            enabled = timeEditable && canAddSyncTime,
+                            onClick = onAddSyncTime,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.cd_add_time),
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(2.dp))
+                            Text(stringResource(R.string.action_add), fontSize = 12.sp)
+                        }
+                    },
+                )
+            }
         }
 
         SettingsGroup(title = stringResource(R.string.settings_section_services)) {
@@ -385,7 +370,7 @@ internal fun SettingsContent(
                 trailingContent = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         ServiceStatusBadge(
                             text = stringResource(
@@ -397,12 +382,12 @@ internal fun SettingsContent(
                             ),
                             color = serviceStatusColor(scaleStatus),
                         )
-                        Icon(
+                        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = stringResource(R.string.setting_scale_page_title),
                             tint = Color(HomeDesignTokens.GRAPHITE),
                             modifier = Modifier.size(20.dp),
-                        )
+                        ) }
                     }
                 },
             )

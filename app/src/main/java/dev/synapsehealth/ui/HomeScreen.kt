@@ -94,6 +94,7 @@ import dev.synapsehealth.home.platform.AndroidLifecycleForegroundObserver
 import dev.synapsehealth.home.platform.ComposeHapticFeedbackDriver
 import dev.synapsehealth.ui.mascot.VaultBoyMascot
 import dev.synapsehealth.ui.mascot.VaultBoyState
+import dev.synapsehealth.ui.mascot.syncMascotState
 import dev.synapsehealth.scale.api.ScaleReading
 import dev.synapsehealth.scale.api.ScaleUserProfile
 import dev.synapsehealth.scale.bia.BodyCompositionCalculator
@@ -134,6 +135,7 @@ fun HomeScreen(
     message: String?,
     progressPhase: String,
     progressFraction: Float,
+    manualSyncCompleted: Boolean,
     healthConnectAvailable: Boolean,
     healthConnectPermissionGranted: Boolean,
     onSettingsClick: () -> Unit,
@@ -517,11 +519,7 @@ fun HomeScreen(
         is ScaleWeighingState.Error -> VaultBoyState.CONFUSED
         is ScaleWeighingState.Syncing -> VaultBoyState.SYNC
         is ScaleWeighingState.Success -> VaultBoyState.THUMBS_UP
-        else -> when {
-            busy || pullProgress > 0.02f -> VaultBoyState.SYNC
-            hasError -> VaultBoyState.CONFUSED
-            else -> VaultBoyState.IDLE
-        }
+        else -> syncMascotState(busy || pullProgress > 0.02f, hasError, manualSyncCompleted)
     }
 
     var drawerOpen by remember { mutableStateOf(false) }
@@ -567,7 +565,7 @@ fun HomeScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -579,10 +577,12 @@ fun HomeScreen(
                         style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                 }
+                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
                     BluetoothGlyph(
                         tint = bluetoothTint,
                         modifier = Modifier.size(20.dp),
                     )
+                }
                     IconButton(onClick = onSettingsClick, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Settings,
@@ -645,6 +645,16 @@ fun HomeScreen(
                     )
                 },
         ) {
+            val scaleOperation = weighingState !is ScaleWeighingState.Idle && weighingState !is ScaleWeighingState.Success
+            if (!scaleOperation && pipeline.status != SyncPipelineStatus.Active) {
+                Text(
+                    text = "点击手表或下拉同步",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = Graphite,
+                    modifier = Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 8.dp),
+                )
+            }
             VaultBoyMascot(
                 state = mascotState,
                 onWatchClick = { if (isForeground && !busy) onSync() },
@@ -839,6 +849,7 @@ private fun OperationProgressRail(
     weighingState: ScaleWeighingState,
 ) {
     val weighing = weighingState !is ScaleWeighingState.Idle && weighingState !is ScaleWeighingState.Success
+    if (!weighing && syncPipeline.status != SyncPipelineStatus.Active && syncPipeline.status != SyncPipelineStatus.Error) return
     val message = if (weighing) {
         when (weighingState) {
             is ScaleWeighingState.WeighingLive -> "正在测量体重 · 请保持站立"
@@ -879,7 +890,6 @@ private fun OperationProgressRail(
     Column(
         Modifier
             .fillMaxWidth()
-            .height(42.dp)
             .padding(horizontal = 20.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -888,7 +898,7 @@ private fun OperationProgressRail(
             fontFamily = FontFamily.Monospace,
             fontSize = 11.sp,
             color = messageColor,
-            modifier = Modifier.fillMaxWidth().height(16.dp),
+            modifier = Modifier.fillMaxWidth(),
         )
         Box(
             Modifier

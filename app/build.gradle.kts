@@ -12,8 +12,8 @@ android {
         applicationId = "dev.synapsehealth"
         minSdk = 31
         targetSdk = 36
-        versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 2
-        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.1.0"
+        versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 3
+        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.1.1"
     }
 
     val keystorePath = System.getenv("RELEASE_KEYSTORE_PATH")

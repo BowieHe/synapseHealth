@@ -1,6 +1,6 @@
 package dev.synapsehealth.domain
 
-import dev.synapsehealth.data.local.ScaleMeasurementLedger
+import dev.synapsehealth.data.local.ScaleMeasurementStore
 import dev.synapsehealth.data.local.StoredScaleMeasurement
 import dev.synapsehealth.scale.api.ScaleReading
 import dev.synapsehealth.scale.api.ScaleUserProfile
@@ -15,7 +15,7 @@ data class WeighInRecordResult(
 )
 
 class ScaleWeighInCoordinator(
-    private val ledger: ScaleMeasurementLedger,
+    private val ledger: ScaleMeasurementStore,
     private val destination: BodyMeasurementDestination,
 ) {
     suspend fun recordAndSync(

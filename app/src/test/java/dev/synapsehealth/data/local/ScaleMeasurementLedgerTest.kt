@@ -81,4 +81,27 @@ class ScaleMeasurementLedgerTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `retains measurements older than 30 days when retentionDays is null`() {
+        val dir = Files.createTempDirectory("scale-ledger-permanent").toFile()
+        try {
+            val now = Instant.parse("2026-12-28T08:00:00Z")
+            val ledger = ScaleMeasurementLedger(
+                file = dir.resolve("scale_ledger.json"),
+                retentionDays = null,
+                clock = { now },
+            )
+
+            val yearOld = sample("year-old", now.minus(Duration.ofDays(400)))
+            val recent = sample("recent", now.minus(Duration.ofHours(1)))
+
+            ledger.append(StoredScaleMeasurement(yearOld, setOf("health_connect")))
+            val all = ledger.append(StoredScaleMeasurement(recent, emptySet()))
+
+            assertEquals(listOf("recent", "year-old"), all.map { it.measurement.id })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

@@ -95,6 +95,14 @@ class SynapseBackupManagerTest {
             map[summary.calendarDate] = prev?.mergeWith(summary) ?: summary
         }
 
+        override fun mergeFromBackup(summaries: List<GarminDailySummary>): Int {
+            summaries.forEach { incoming ->
+                val prev = map[incoming.calendarDate]
+                map[incoming.calendarDate] = prev?.mergeFromBackup(incoming) ?: incoming
+            }
+            return summaries.size
+        }
+
         override fun listAll(): List<GarminDailySummary> =
             map.values.sortedByDescending { it.calendarDate }
     }
@@ -155,6 +163,7 @@ class SynapseBackupManagerTest {
             upsert(
                 GarminDailySummary(
                     calendarDate = LocalDate.parse("2026-12-28"),
+                    steps = 3_000L,
                     sleepDeepSec = 5400,
                     updatedAtEpochMs = 1_000L,
                 ),

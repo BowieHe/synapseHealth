@@ -82,6 +82,17 @@ data class GarminDailySummary(
             updatedAtEpochMs = maxOf(updatedAtEpochMs, update.updatedAtEpochMs),
         )
     }
+
+    fun mergeFromBackup(incoming: GarminDailySummary): GarminDailySummary {
+        require(calendarDate == incoming.calendarDate) {
+            "Cannot merge GarminDailySummary for different dates: $calendarDate vs ${incoming.calendarDate}"
+        }
+        return if (incoming.updatedAtEpochMs >= updatedAtEpochMs) {
+            mergeWith(incoming)
+        } else {
+            incoming.mergeWith(this)
+        }
+    }
 }
 
 interface SyncStateStore {
@@ -102,6 +113,7 @@ interface SyncStateStore {
 
 interface GarminSummaryStore {
     fun upsert(summary: GarminDailySummary)
+    fun mergeFromBackup(summaries: List<GarminDailySummary>): Int
     fun listAll(): List<GarminDailySummary>
 }
 
@@ -114,8 +126,19 @@ object SyncRunFormatter {
         return "$prefix · ${dateTimeFormatter.format(zoned)}"
     }
 
-    fun formatRangeLine(run: SyncRunRecord, zone: ZoneId, modeLabel: String): String {
-        val time = timeFormatter.format(Instant.ofEpochMilli(run.finishedAtEpochMs).atZone(zone))
-        return "${run.actualStartDate} 至 ${run.actualEndDate} · $time（$modeLabel）"
+    fun formatTime(finishedAtEpochMs: Long, zone: ZoneId): String =
+        timeFormatter.format(Instant.ofEpochMilli(finishedAtEpochMs).atZone(zone))
+
+    fun formatRangeLine(
+        run: SyncRunRecord,
+        zone: ZoneId,
+        modeLabel: String,
+        rangeSeparator: String = "至",
+        openParen: String = "（",
+        closeParen: String = "）",
+    ): String {
+        val time = formatTime(run.finishedAtEpochMs, zone)
+        val spaceBeforeParen = if (openParen == "(") " " else ""
+        return "${run.actualStartDate} $rangeSeparator ${run.actualEndDate} · $time$spaceBeforeParen$openParen$modeLabel$closeParen"
     }
 }

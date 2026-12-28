@@ -634,6 +634,65 @@ class SqliteGarminSummaryStore(
     }
 
     @Synchronized
+    override fun mergeFromBackup(summaries: List<GarminDailySummary>): Int {
+        if (summaries.isEmpty()) return 0
+        val writable = db.writableDatabase
+        writable.beginTransaction()
+        try {
+            val sql =
+                """
+                INSERT INTO garmin_daily_summaries (
+                    calendar_date, steps, sleep_start_epoch_ms, sleep_end_epoch_ms,
+                    sleep_deep_sec, sleep_light_sec, sleep_rem_sec, sleep_awake_sec,
+                    resting_hr_bpm, vo2_max, hrv_last_night_avg_ms, hydration_ml,
+                    weight_grams, body_fat_percent, updated_at_epoch_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(calendar_date) DO UPDATE SET
+                    steps = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.steps, garmin_daily_summaries.steps) ELSE COALESCE(garmin_daily_summaries.steps, excluded.steps) END,
+                    sleep_start_epoch_ms = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.sleep_start_epoch_ms, garmin_daily_summaries.sleep_start_epoch_ms) ELSE COALESCE(garmin_daily_summaries.sleep_start_epoch_ms, excluded.sleep_start_epoch_ms) END,
+                    sleep_end_epoch_ms = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.sleep_end_epoch_ms, garmin_daily_summaries.sleep_end_epoch_ms) ELSE COALESCE(garmin_daily_summaries.sleep_end_epoch_ms, excluded.sleep_end_epoch_ms) END,
+                    sleep_deep_sec = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.sleep_deep_sec, garmin_daily_summaries.sleep_deep_sec) ELSE COALESCE(garmin_daily_summaries.sleep_deep_sec, excluded.sleep_deep_sec) END,
+                    sleep_light_sec = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.sleep_light_sec, garmin_daily_summaries.sleep_light_sec) ELSE COALESCE(garmin_daily_summaries.sleep_light_sec, excluded.sleep_light_sec) END,
+                    sleep_rem_sec = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.sleep_rem_sec, garmin_daily_summaries.sleep_rem_sec) ELSE COALESCE(garmin_daily_summaries.sleep_rem_sec, excluded.sleep_rem_sec) END,
+                    sleep_awake_sec = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.sleep_awake_sec, garmin_daily_summaries.sleep_awake_sec) ELSE COALESCE(garmin_daily_summaries.sleep_awake_sec, excluded.sleep_awake_sec) END,
+                    resting_hr_bpm = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.resting_hr_bpm, garmin_daily_summaries.resting_hr_bpm) ELSE COALESCE(garmin_daily_summaries.resting_hr_bpm, excluded.resting_hr_bpm) END,
+                    vo2_max = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.vo2_max, garmin_daily_summaries.vo2_max) ELSE COALESCE(garmin_daily_summaries.vo2_max, excluded.vo2_max) END,
+                    hrv_last_night_avg_ms = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.hrv_last_night_avg_ms, garmin_daily_summaries.hrv_last_night_avg_ms) ELSE COALESCE(garmin_daily_summaries.hrv_last_night_avg_ms, excluded.hrv_last_night_avg_ms) END,
+                    hydration_ml = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.hydration_ml, garmin_daily_summaries.hydration_ml) ELSE COALESCE(garmin_daily_summaries.hydration_ml, excluded.hydration_ml) END,
+                    weight_grams = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.weight_grams, garmin_daily_summaries.weight_grams) ELSE COALESCE(garmin_daily_summaries.weight_grams, excluded.weight_grams) END,
+                    body_fat_percent = CASE WHEN excluded.updated_at_epoch_ms >= garmin_daily_summaries.updated_at_epoch_ms THEN COALESCE(excluded.body_fat_percent, garmin_daily_summaries.body_fat_percent) ELSE COALESCE(garmin_daily_summaries.body_fat_percent, excluded.body_fat_percent) END,
+                    updated_at_epoch_ms = MAX(excluded.updated_at_epoch_ms, garmin_daily_summaries.updated_at_epoch_ms)
+                """.trimIndent()
+            for (summary in summaries) {
+                writable.execSQL(
+                    sql,
+                    arrayOf<Any?>(
+                        summary.calendarDate.toString(),
+                        summary.steps,
+                        summary.sleepStartEpochMs,
+                        summary.sleepEndEpochMs,
+                        summary.sleepDeepSec,
+                        summary.sleepLightSec,
+                        summary.sleepRemSec,
+                        summary.sleepAwakeSec,
+                        summary.restingHrBpm,
+                        summary.vo2Max,
+                        summary.hrvLastNightAvgMs,
+                        summary.hydrationMl,
+                        summary.weightGrams,
+                        summary.bodyFatPercent,
+                        summary.updatedAtEpochMs,
+                    ),
+                )
+            }
+            writable.setTransactionSuccessful()
+        } finally {
+            writable.endTransaction()
+        }
+        return summaries.size
+    }
+
+    @Synchronized
     override fun listAll(): List<GarminDailySummary> {
         val results = mutableListOf<GarminDailySummary>()
         db.readableDatabase.rawQuery(

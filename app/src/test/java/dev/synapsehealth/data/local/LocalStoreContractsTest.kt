@@ -62,9 +62,35 @@ class LocalStoreContractsTest {
         )
 
         val title = SyncRunFormatter.formatTimestampTitle("最近同步", finishedAt, zone)
-        val rangeLine = SyncRunFormatter.formatRangeLine(run, zone, "增量")
+        val zhRange = SyncRunFormatter.formatRangeLine(run, zone, "增量", rangeSeparator = "至", openParen = "（", closeParen = "）")
+        val enRange = SyncRunFormatter.formatRangeLine(run, zone, "Incremental", rangeSeparator = "to", openParen = "(", closeParen = ")")
 
         assertEquals("最近同步 · 12-28 10:05", title)
-        assertEquals("2026-12-27 至 2026-12-28 · 10:05（增量）", rangeLine)
+        assertEquals("2026-12-27 至 2026-12-28 · 10:05（增量）", zhRange)
+        assertEquals("2026-12-27 to 2026-12-28 · 10:05 (Incremental)", enRange)
+    }
+
+    @Test
+    fun `mergeFromBackup does not overwrite newer non-null summary fields with older backup values`() {
+        val date = LocalDate.parse("2026-12-28")
+        val newerOnPhone = GarminDailySummary(
+            calendarDate = date,
+            steps = 12_000L,
+            restingHrBpm = 53L,
+            updatedAtEpochMs = 20_000L,
+        )
+        val olderBackup = GarminDailySummary(
+            calendarDate = date,
+            steps = 3_000L,
+            sleepDeepSec = 5400,
+            updatedAtEpochMs = 10_000L,
+        )
+
+        val merged = newerOnPhone.mergeFromBackup(olderBackup)
+
+        assertEquals(12_000L, merged.steps)
+        assertEquals(53L, merged.restingHrBpm)
+        assertEquals(5400, merged.sleepDeepSec)
+        assertEquals(20_000L, merged.updatedAtEpochMs)
     }
 }

@@ -131,12 +131,26 @@ class SynapseBackupCodecTest {
     }
 
     @Test
-    fun `rejects malformed json empty string and unsupported format version`() {
+    fun `rejects malformed json empty string unsupported version and wrong inner field types`() {
         assertTrue(runCatching { SynapseBackupCodec.decode("") }.exceptionOrNull() is IllegalArgumentException)
         assertTrue(runCatching { SynapseBackupCodec.decode("{not-json") }.exceptionOrNull() is IllegalArgumentException)
         assertTrue(
             runCatching {
                 SynapseBackupCodec.decode("""{"formatVersion":99,"exportedAt":"2026-12-28T00:00:00Z"}""")
+            }.exceptionOrNull() is IllegalArgumentException,
+        )
+        assertTrue(
+            runCatching {
+                SynapseBackupCodec.decode(
+                    """{"formatVersion":1,"exportedAt":"2026-12-28T00:00:00Z","garminDailySummaries":[{"calendarDate":"2026-12-28","steps":"not-a-number"}]}""",
+                )
+            }.exceptionOrNull() is IllegalArgumentException,
+        )
+        assertTrue(
+            runCatching {
+                SynapseBackupCodec.decode(
+                    """{"formatVersion":1,"exportedAt":"2026-12-28T00:00:00Z","syncRuns":[{"finishedAtEpochMs":"bad","triggerType":"AUTO","actualStartDate":"2026-12-27","actualEndDate":"2026-12-28"}]}""",
+                )
             }.exceptionOrNull() is IllegalArgumentException,
         )
     }

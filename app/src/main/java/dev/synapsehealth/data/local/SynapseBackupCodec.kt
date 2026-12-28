@@ -2,6 +2,7 @@ package dev.synapsehealth.data.local
 
 import dev.synapsehealth.scale.api.BiologicalSex
 import dev.synapsehealth.scale.api.ScaleUserProfile
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import org.json.JSONArray
@@ -105,11 +106,16 @@ object SynapseBackupCodec {
     fun decode(rawJson: String): SynapseBackupBundle {
         val trimmed = rawJson.trim()
         if (trimmed.isEmpty()) throw IllegalArgumentException("Backup file is empty")
-        val root = try {
-            JSONObject(trimmed)
+        return try {
+            decodeObject(JSONObject(trimmed))
         } catch (error: JSONException) {
-            throw IllegalArgumentException("Backup file is not valid JSON", error)
+            throw IllegalArgumentException("Backup file contains malformed JSON or invalid field types", error)
+        } catch (error: DateTimeException) {
+            throw IllegalArgumentException("Backup file contains an invalid date or timestamp", error)
         }
+    }
+
+    private fun decodeObject(root: JSONObject): SynapseBackupBundle {
         val formatVersion = root.optInt("formatVersion", -1)
         if (formatVersion !in 1..CURRENT_FORMAT_VERSION) {
             throw IllegalArgumentException("Unsupported backup formatVersion: $formatVersion")
@@ -149,7 +155,9 @@ object SynapseBackupCodec {
             root.optJSONArray("scaleMeasurements")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val item = arr.optJSONObject(i) ?: continue
-                    ScaleMeasurementLedger.fromJsonObject(item)?.let(::add)
+                    val parsed = ScaleMeasurementLedger.fromJsonObject(item)
+                        ?: throw IllegalArgumentException("Invalid scale measurement entry at index $i")
+                    add(parsed)
                 }
             }
         }

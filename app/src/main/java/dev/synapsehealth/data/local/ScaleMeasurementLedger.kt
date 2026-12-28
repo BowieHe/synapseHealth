@@ -123,12 +123,12 @@ class ScaleMeasurementLedger(
             }
         }
 
-        internal fun fromJsonObject(obj: JSONObject): StoredScaleMeasurement? {
-            val id = obj.optString("id").takeIf { it.isNotBlank() } ?: return null
-            val measuredAt = runCatching { Instant.parse(obj.getString("measuredAt")) }.getOrNull() ?: return null
+        internal fun fromJsonObject(obj: JSONObject): StoredScaleMeasurement? = runCatching {
+            val id = obj.optString("id").takeIf { it.isNotBlank() } ?: return@runCatching null
+            val measuredAt = Instant.parse(obj.getString("measuredAt"))
             val zoneOffset = ZoneOffset.ofTotalSeconds(obj.optInt("zoneOffsetSeconds", 0))
-            val profileObj = obj.optJSONObject("profile") ?: return null
-            val sex = runCatching { BiologicalSex.valueOf(profileObj.getString("sex")) }.getOrNull() ?: return null
+            val profileObj = obj.optJSONObject("profile") ?: return@runCatching null
+            val sex = BiologicalSex.valueOf(profileObj.getString("sex"))
             val profile = ScaleUserProfile(
                 heightCm = profileObj.getInt("heightCm"),
                 birthYear = profileObj.getInt("birthYear"),
@@ -140,7 +140,7 @@ class ScaleMeasurementLedger(
                     arr.optString(i).takeIf { it.isNotBlank() }?.let(synced::add)
                 }
             }
-            return StoredScaleMeasurement(
+            StoredScaleMeasurement(
                 measurement = BodyMeasurement(
                     id = id,
                     measuredAt = measuredAt,
@@ -164,7 +164,7 @@ class ScaleMeasurementLedger(
                 ),
                 syncedDestinations = synced,
             )
-        }
+        }.getOrNull()
 
         private fun JSONObject.optionalDouble(key: String): Double? =
             if (!has(key) || isNull(key)) null else getDouble(key)

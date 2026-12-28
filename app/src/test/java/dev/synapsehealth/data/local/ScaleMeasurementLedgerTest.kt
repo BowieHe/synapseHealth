@@ -104,4 +104,22 @@ class ScaleMeasurementLedgerTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `skips malformed entries in legacy json instead of crashing`() {
+        val dir = Files.createTempDirectory("scale-ledger-corrupt").toFile()
+        try {
+            val file = dir.resolve("scale_ledger.json")
+            val validObj = ScaleMeasurementLedger.toJsonObject(
+                StoredScaleMeasurement(sample("ok", Instant.parse("2026-12-28T08:00:00Z")), emptySet()),
+            )
+            file.writeText(
+                """[{"id":"corrupt","measuredAt":"2026-12-28T08:00:00Z","zoneOffsetSeconds":9999999,"profile":{"heightCm":175,"birthYear":1995,"sex":"MALE"},"weightKg":"nan","bmi":22.0},$validObj]""",
+            )
+            val ledger = ScaleMeasurementLedger(file = file, retentionDays = null)
+            assertEquals(listOf("ok"), ledger.list().map { it.measurement.id })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

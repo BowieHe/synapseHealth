@@ -17,6 +17,7 @@ class SynapseBackupManager(
     private val saveRemembered: (RememberedScaleDevice) -> Unit,
     private val readSelectedDriver: () -> String?,
     private val saveSelectedDriver: (String?) -> Unit,
+    private val runInTransaction: (block: () -> BackupRestoreSummary) -> BackupRestoreSummary = { it() },
 ) {
     fun exportBackupJson(now: Instant = Instant.now()): String {
         val bundle = SynapseBackupBundle(
@@ -38,29 +39,25 @@ class SynapseBackupManager(
         // Decode & validate completely before mutating any local store
         val bundle = SynapseBackupCodec.decode(rawJson)
 
-        val restoredScaleCount = mergeScale(bundle.scaleMeasurements)
-        val restoredRunsCount = mergeSyncState(
-            bundle.syncCursors,
-            bundle.syncedActivityFingerprints,
-            bundle.syncRuns,
-        )
-        for (summary in bundle.garminDailySummaries) {
-            garminSummaryStore.upsert(summary)
+        val summary = runInTransaction {
+            val restoredScaleCount = mergeScale(bundle.scaleMeasurements)
+            val restoredRunsCount = mergeSyncState(
+                bundle.syncCursors,
+                bundle.syncedActivityFingerprints,
+                bundle.syncRuns,
+            )
+            val restoredSummariesCount = garminSummaryStore.mergeFromBackup(bundle.garminDailySummaries)
+            BackupRestoreSummary(
+                scaleMeasurements = restoredScaleCount,
+                garminSummaries = restoredSummariesCount,
+                syncRuns = restoredRunsCount,
+                profileRestored = bundle.scaleProfile != null,
+            )
         }
-        var profileRestored = false
-        bundle.scaleProfile?.let {
-            saveProfile(it)
-            profileRestored = true
-        }
+        bundle.scaleProfile?.let { saveProfile(it) }
         bundle.rememberedScale?.let { saveRemembered(it) }
         bundle.selectedScaleDriverId?.let { saveSelectedDriver(it) }
-
-        return BackupRestoreSummary(
-            scaleMeasurements = restoredScaleCount,
-            garminSummaries = bundle.garminDailySummaries.size,
-            syncRuns = restoredRunsCount,
-            profileRestored = profileRestored,
-        )
+        return summary
     }
 
     companion object {
@@ -84,6 +81,17 @@ class SynapseBackupManager(
                 saveRemembered = profileStore::saveRememberedDevice,
                 readSelectedDriver = profileStore::readSelectedDriverId,
                 saveSelectedDriver = profileStore::saveSelectedDriverId,
+                runInTransaction = { block ->
+                    val writable = db.writableDatabase
+                    writable.beginTransaction()
+                    try {
+                        val result = block()
+                        writable.setTransactionSuccessful()
+                        result
+                    } finally {
+                        writable.endTransaction()
+                    }
+                },
             )
         }
     }

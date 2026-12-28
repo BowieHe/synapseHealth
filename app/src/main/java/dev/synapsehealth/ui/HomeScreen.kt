@@ -163,7 +163,7 @@ fun HomeScreen(
     }
 
     var records by remember { mutableStateOf(scaleLedger.list()) }
-    LaunchedEffect(latestScaleRecord?.measurement?.id) {
+    LaunchedEffect(latestScaleRecord) {
         records = scaleLedger.list()
     }
     val activeProfile = remember { scaleProfileStore.readProfile() }

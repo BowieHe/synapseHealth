@@ -105,7 +105,7 @@
 
     <string name="record_title">同期完了 · %1$s</string>
     <string name="record_summary">運動 %1$d 件 · 睡眠 %2$d 件 · 心拍 %3$d 日</string>
-    <string name="record_detail_range">同期範囲：%1$s</string>
+    <string name="record_detail_range">同期範囲：%1$s 〜 %2$s · %3$s（%4$s）</string>
     <string name="sync_mode_incremental">差分</string>
     <string name="sync_mode_backfill">再取得</string>
     <string name="record_detail_steps">歩数：%1$d 日分を書き込み</string>

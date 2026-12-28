@@ -183,21 +183,24 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     val backupExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null || busy) return@rememberLauncherForActivityResult
         scope.launch {
-            runCatching {
+            busy = true
+            try {
                 withContext(Dispatchers.IO) {
                     val json = backupManager.exportBackupJson()
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
                     } ?: error("Unable to open destination file")
                 }
-            }.onSuccess {
                 backupStatusIsError = false
                 backupStatusMessage = context.getString(R.string.msg_backup_exported)
-            }.onFailure {
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 backupStatusIsError = true
                 backupStatusMessage = context.getString(R.string.msg_backup_export_failed)
+            } finally {
+                busy = false
             }
         }
     }
@@ -205,16 +208,16 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     val backupRestoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null || busy) return@rememberLauncherForActivityResult
         scope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
+            busy = true
+            try {
+                val summary = withContext(Dispatchers.IO) {
                     val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
                         it.readText()
                     } ?: error("Unable to read backup file")
                     backupManager.restoreBackupJson(raw)
                 }
-            }.onSuccess { summary ->
                 scaleProfile = scaleProfileStore.readProfile()
                 rememberedScale = scaleProfileStore.readRememberedDevice()
                 selectedScaleModel = scaleProfileStore.readSelectedDriverId()
@@ -227,9 +230,12 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                     summary.scaleMeasurements,
                     summary.garminSummaries,
                 )
-            }.onFailure {
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 backupStatusIsError = true
                 backupStatusMessage = context.getString(R.string.msg_backup_restore_failed)
+            } finally {
+                busy = false
             }
         }
     }
@@ -838,7 +844,10 @@ private fun formatLatestSyncRecord(
         add(
             context.getString(
                 R.string.record_detail_range,
-                SyncRunFormatter.formatRangeLine(run, zone, modeLabel),
+                run.actualStartDate.toString(),
+                run.actualEndDate.toString(),
+                SyncRunFormatter.formatTime(run.finishedAtEpochMs, zone),
+                modeLabel,
             ),
         )
         add(context.getString(R.string.record_detail_steps, run.stepsDays))

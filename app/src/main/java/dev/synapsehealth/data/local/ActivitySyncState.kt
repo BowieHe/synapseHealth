@@ -39,6 +39,14 @@ fun clampSyncDateRange(savedStart: LocalDate?, savedEnd: LocalDate?, today: Loca
     return if (start.isAfter(end)) end to end else start to end
 }
 
+fun resolveIncrementalOuterRange(today: LocalDate): Pair<LocalDate, LocalDate> =
+    today.minusDays(MAX_SYNC_DAYS) to today
+
+fun resolveBackfillRange(days: Int, today: LocalDate): Pair<LocalDate, LocalDate> {
+    val clamped = days.coerceIn(1, MAX_SYNC_DAYS.toInt())
+    return today.minusDays((clamped - 1).toLong()) to today
+}
+
 class ActivitySyncState(context: Context) : ActivitySyncProgress {
     private val preferences = context.applicationContext.getSharedPreferences("activity_sync", Context.MODE_PRIVATE)
 

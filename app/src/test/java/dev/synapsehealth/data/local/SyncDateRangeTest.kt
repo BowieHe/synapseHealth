@@ -46,4 +46,25 @@ class SyncDateRangeTest {
             ),
         )
     }
+
+    @Test
+    fun `resolveIncrementalOuterRange always advances end to today`() {
+        assertEquals(
+            LocalDate.parse("2026-11-28") to LocalDate.parse("2026-12-28"),
+            resolveIncrementalOuterRange(LocalDate.parse("2026-12-28")),
+        )
+        assertEquals(
+            LocalDate.parse("2026-11-29") to LocalDate.parse("2026-12-29"),
+            resolveIncrementalOuterRange(LocalDate.parse("2026-12-29")),
+        )
+    }
+
+    @Test
+    fun `resolveBackfillRange computes inclusive window ending on today and clamps out of bounds`() {
+        val day = LocalDate.parse("2026-12-28")
+        assertEquals(LocalDate.parse("2026-12-22") to day, resolveBackfillRange(7, day))
+        assertEquals(LocalDate.parse("2026-11-29") to day, resolveBackfillRange(30, day))
+        assertEquals(day to day, resolveBackfillRange(0, day))
+        assertEquals(LocalDate.parse("2026-11-29") to day, resolveBackfillRange(90, day))
+    }
 }

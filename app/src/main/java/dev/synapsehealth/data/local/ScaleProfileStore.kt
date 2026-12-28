@@ -77,12 +77,6 @@ class ScaleProfileStore(context: Context) {
         }.apply()
     }
 
-    fun reserveVersion(): Long {
-        val next = prefs.getLong(KEY_HC_VERSION, 0L) + 1L
-        prefs.edit().putLong(KEY_HC_VERSION, next).apply()
-        return next
-    }
-
     companion object {
         private const val PREFS_NAME = "scale_profile_store"
         private const val KEY_HEIGHT_CM = "height_cm"
@@ -93,6 +87,5 @@ class ScaleProfileStore(context: Context) {
         private const val KEY_DEVICE_DRIVER_ID = "device_driver_id"
         private const val KEY_S400_BIND_KEY = "s400_bind_key"
         private const val KEY_SELECTED_DRIVER_ID = "selected_driver_id"
-        private const val KEY_HC_VERSION = "hc_version"
     }
 }

@@ -29,6 +29,7 @@ import dev.synapsehealth.security.PersonalApiKeyStore
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -145,7 +146,7 @@ class StepsSyncRunner(context: Context) {
                 onDailySummary = { summaryStore.upsert(it) },
             )
 
-            val scaleRetried = runCatching {
+            val scaleRetried = try {
                 val scaleDestination = HealthConnectBodyMeasurementDestination(client)
                 if (scaleDestination.hasWritePermissions()) {
                     ScaleWeighInCoordinator(scaleStore, scaleDestination)
@@ -153,7 +154,10 @@ class StepsSyncRunner(context: Context) {
                 } else {
                     0
                 }
-            }.getOrDefault(0)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                0
+            }
 
             val finishedAtMs = System.currentTimeMillis()
             val actualStart = minOf(activitySummary.actualStart, wellnessSummary.actualStart)

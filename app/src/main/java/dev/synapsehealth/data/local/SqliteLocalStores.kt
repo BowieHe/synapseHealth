@@ -20,12 +20,11 @@ class SqliteScaleMeasurementStore(
     private val legacyJsonFile: File? = null,
 ) : ScaleMeasurementStore {
 
-    init {
-        migrateLegacyJsonIfNeeded()
-    }
+    @Volatile
+    private var migrated = false
 
-    @Synchronized
-    override fun list(): List<StoredScaleMeasurement> {
+    override fun list(): List<StoredScaleMeasurement> = synchronized(db) {
+        migrateLegacyJsonIfNeeded()
         val results = mutableListOf<StoredScaleMeasurement>()
         db.readableDatabase.rawQuery(
             "SELECT * FROM scale_measurements ORDER BY measured_at_epoch_ms DESC",
@@ -35,23 +34,23 @@ class SqliteScaleMeasurementStore(
                 cursor.toStoredScaleMeasurement()?.let(results::add)
             }
         }
-        return results
+        results
     }
 
-    @Synchronized
-    override fun append(entry: StoredScaleMeasurement): List<StoredScaleMeasurement> {
+    override fun append(entry: StoredScaleMeasurement): List<StoredScaleMeasurement> = synchronized(db) {
+        migrateLegacyJsonIfNeeded()
         db.writableDatabase.insertWithOnConflict(
             "scale_measurements",
             null,
             entry.toContentValues(),
             SQLiteDatabase.CONFLICT_REPLACE,
         )
-        return list()
+        list()
     }
 
-    @Synchronized
-    override fun markSynced(measurementId: String, destinationId: String) {
-        val existing = findById(db.writableDatabase, measurementId) ?: return
+    override fun markSynced(measurementId: String, destinationId: String) = synchronized(db) {
+        migrateLegacyJsonIfNeeded()
+        val existing = findById(db.writableDatabase, measurementId) ?: return@synchronized
         val updated = existing.syncedDestinations + destinationId
         val values = ContentValues().apply {
             put("synced_destinations", updated.sorted().joinToString(","))
@@ -62,19 +61,22 @@ class SqliteScaleMeasurementStore(
             "id = ?",
             arrayOf(measurementId),
         )
+        Unit
     }
 
-    @Synchronized
-    override fun delete(measurementId: String) {
+    override fun delete(measurementId: String) = synchronized(db) {
+        migrateLegacyJsonIfNeeded()
         db.writableDatabase.delete("scale_measurements", "id = ?", arrayOf(measurementId))
+        Unit
     }
 
-    @Synchronized
-    override fun exportJson(): String = ScaleMeasurementLedger.toJsonArray(list()).toString(2)
+    override fun exportJson(): String = synchronized(db) {
+        ScaleMeasurementLedger.toJsonArray(list()).toString(2)
+    }
 
-    @Synchronized
-    fun upsertMerged(entries: List<StoredScaleMeasurement>): Int {
-        if (entries.isEmpty()) return 0
+    fun upsertMerged(entries: List<StoredScaleMeasurement>): Int = synchronized(db) {
+        migrateLegacyJsonIfNeeded()
+        if (entries.isEmpty()) return@synchronized 0
         val writable = db.writableDatabase
         writable.beginTransaction()
         try {
@@ -92,13 +94,21 @@ class SqliteScaleMeasurementStore(
         } finally {
             writable.endTransaction()
         }
-        return entries.size
+        entries.size
     }
 
     private fun migrateLegacyJsonIfNeeded() {
-        val file = legacyJsonFile ?: return
+        if (migrated) return
+        val file = legacyJsonFile
+        if (file == null) {
+            migrated = true
+            return
+        }
         val writable = db.writableDatabase
-        if (readMeta(writable, META_MIGRATED_SCALE_JSON) == "1") return
+        if (readMeta(writable, META_MIGRATED_SCALE_JSON) == "1") {
+            migrated = true
+            return
+        }
         val legacyEntries = if (file.exists()) {
             ScaleMeasurementLedger(file = file, retentionDays = null).list()
         } else {
@@ -121,6 +131,7 @@ class SqliteScaleMeasurementStore(
         } finally {
             writable.endTransaction()
         }
+        migrated = true
     }
 
     private fun findById(database: SQLiteDatabase, id: String): StoredScaleMeasurement? =
@@ -202,12 +213,11 @@ class SqliteSyncStateStore(
 
     private val appContext = context.applicationContext
 
-    init {
-        migrateLegacyPrefsIfNeeded()
-    }
+    @Volatile
+    private var migrated = false
 
-    @Synchronized
-    override fun readCursor(stream: SyncStream): SyncCursorRecord? =
+    override fun readCursor(stream: SyncStream): SyncCursorRecord? = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
         db.readableDatabase.rawQuery(
             "SELECT stream, next_day, schema_version FROM sync_cursors WHERE stream = ?",
             arrayOf(stream.name),
@@ -220,19 +230,24 @@ class SqliteSyncStateStore(
                 schemaVersion = cursor.getInt(cursor.getColumnIndexOrThrow("schema_version")),
             )
         }
+    }
 
-    @Synchronized
-    override fun saveCursor(cursor: SyncCursorRecord) {
+    override fun saveCursor(cursor: SyncCursorRecord) = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
+        saveCursorUnlocked(db.writableDatabase, cursor)
+    }
+
+    private fun saveCursorUnlocked(writable: SQLiteDatabase, cursor: SyncCursorRecord) {
         val values = ContentValues().apply {
             put("stream", cursor.stream.name)
             if (cursor.nextDay == null) putNull("next_day") else put("next_day", cursor.nextDay.toString())
             put("schema_version", cursor.schemaVersion)
         }
-        db.writableDatabase.insertWithOnConflict("sync_cursors", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        writable.insertWithOnConflict("sync_cursors", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    @Synchronized
-    override fun listCursors(): List<SyncCursorRecord> {
+    override fun listCursors(): List<SyncCursorRecord> = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
         val results = mutableListOf<SyncCursorRecord>()
         db.readableDatabase.rawQuery("SELECT stream, next_day, schema_version FROM sync_cursors", null).use { cursor ->
             while (cursor.moveToNext()) {
@@ -249,29 +264,30 @@ class SqliteSyncStateStore(
                 )
             }
         }
-        return results
+        results
     }
 
-    @Synchronized
-    override fun reserveVersion(): Long {
+    override fun reserveVersion(): Long = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
         val writable = db.writableDatabase
         val current = readMeta(writable, META_HC_VERSION)?.toLongOrNull() ?: 0L
         val next = maxOf(System.currentTimeMillis(), current + 1L)
         writeMeta(writable, META_HC_VERSION, next.toString())
-        return next
+        next
     }
 
-    @Synchronized
-    override fun readLastSuccess(): Long =
+    override fun readLastSuccess(): Long = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
         readMeta(db.readableDatabase, META_LAST_SUCCESS_MS)?.toLongOrNull() ?: 0L
+    }
 
-    @Synchronized
-    override fun markSuccess(epochMs: Long) {
+    override fun markSuccess(epochMs: Long) = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
         writeMeta(db.writableDatabase, META_LAST_SUCCESS_MS, epochMs.toString())
     }
 
-    @Synchronized
-    override fun readSyncedFingerprints(): Map<Long, String> {
+    override fun readSyncedFingerprints(): Map<Long, String> = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
         val map = linkedMapOf<Long, String>()
         db.readableDatabase.rawQuery(
             "SELECT activity_id, fingerprint FROM synced_activity_fingerprints",
@@ -281,12 +297,12 @@ class SqliteSyncStateStore(
                 map[cursor.getLong(0)] = cursor.getString(1)
             }
         }
-        return map
+        map
     }
 
-    @Synchronized
-    override fun saveSyncedFingerprints(fingerprints: Map<Long, String>) {
-        if (fingerprints.isEmpty()) return
+    override fun saveSyncedFingerprints(fingerprints: Map<Long, String>) = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
+        if (fingerprints.isEmpty()) return@synchronized
         val writable = db.writableDatabase
         val now = System.currentTimeMillis()
         writable.beginTransaction()
@@ -310,16 +326,16 @@ class SqliteSyncStateStore(
         }
     }
 
-    @Synchronized
-    override fun saveSyncRun(run: SyncRunRecord) {
+    override fun saveSyncRun(run: SyncRunRecord) = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
         db.writableDatabase.insert("sync_runs", null, run.toContentValues())
+        Unit
     }
 
-    @Synchronized
     override fun readLatestSyncRun(): SyncRunRecord? = listSyncRuns(limit = 1).firstOrNull()
 
-    @Synchronized
-    override fun listSyncRuns(limit: Int): List<SyncRunRecord> {
+    override fun listSyncRuns(limit: Int): List<SyncRunRecord> = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
         val results = mutableListOf<SyncRunRecord>()
         db.readableDatabase.rawQuery(
             "SELECT * FROM sync_runs ORDER BY finished_at_epoch_ms DESC, id DESC LIMIT ?",
@@ -329,15 +345,16 @@ class SqliteSyncStateStore(
                 cursor.toSyncRunRecord()?.let(results::add)
             }
         }
-        return results
+        results
     }
 
-    @Synchronized
-    override fun readBackfillDays(): Int =
+    override fun readBackfillDays(): Int = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
         readMeta(db.readableDatabase, META_BACKFILL_DAYS)?.toIntOrNull()?.coerceIn(1, MAX_SYNC_DAYS.toInt()) ?: 7
+    }
 
-    @Synchronized
-    override fun saveBackfillDays(days: Int) {
+    override fun saveBackfillDays(days: Int) = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
         val clamped = days.coerceIn(1, MAX_SYNC_DAYS.toInt())
         writeMeta(db.writableDatabase, META_BACKFILL_DAYS, clamped.toString())
     }
@@ -387,12 +404,12 @@ class SqliteSyncStateStore(
         override fun reserveVersion(): Long = this@SqliteSyncStateStore.reserveVersion()
     }
 
-    @Synchronized
     fun mergeFromBackup(
         cursors: List<SyncCursorRecord>,
         fingerprints: Map<Long, String>,
         runs: List<SyncRunRecord>,
-    ): Int {
+    ): Int = synchronized(db) {
+        migrateLegacyPrefsIfNeeded()
         val writable = db.writableDatabase
         var insertedRuns = 0
         writable.beginTransaction()
@@ -400,7 +417,7 @@ class SqliteSyncStateStore(
             for (incoming in cursors) {
                 val existing = readCursor(incoming.stream)
                 val merged = SynapseBackupCodec.mergeCursor(existing, incoming)
-                saveCursor(merged)
+                saveCursorUnlocked(writable, merged)
             }
             if (fingerprints.isNotEmpty()) {
                 val now = System.currentTimeMillis()
@@ -442,41 +459,47 @@ class SqliteSyncStateStore(
         } finally {
             writable.endTransaction()
         }
-        return insertedRuns
+        insertedRuns
     }
 
     private fun migrateLegacyPrefsIfNeeded() {
+        if (migrated) return
         val writable = db.writableDatabase
-        if (readMeta(writable, META_MIGRATED_SYNC_PREFS) == "1") return
+        if (readMeta(writable, META_MIGRATED_SYNC_PREFS) == "1") {
+            migrated = true
+            return
+        }
 
         val stepsPrefs = appContext.getSharedPreferences("steps_sync", Context.MODE_PRIVATE)
         val activityPrefs = appContext.getSharedPreferences("activity_sync", Context.MODE_PRIVATE)
         val wellnessPrefs = appContext.getSharedPreferences("wellness_sync", Context.MODE_PRIVATE)
+        val scalePrefs = appContext.getSharedPreferences("scale_profile_store", Context.MODE_PRIVATE)
 
         writable.beginTransaction()
         try {
             if (readMeta(writable, META_MIGRATED_SYNC_PREFS) != "1") {
                 stepsPrefs.getString("next_day", null)?.let { raw ->
                     runCatching { LocalDate.parse(raw) }.getOrNull()?.let { day ->
-                        saveCursor(SyncCursorRecord(SyncStream.STEPS, day, STEPS_SCHEMA_VERSION))
+                        saveCursorUnlocked(writable, SyncCursorRecord(SyncStream.STEPS, day, STEPS_SCHEMA_VERSION))
                     }
                 }
                 activityPrefs.getString("next_day", null)?.let { raw ->
                     runCatching { LocalDate.parse(raw) }.getOrNull()?.let { day ->
                         val ver = activityPrefs.getInt("schema_version", 1)
-                        saveCursor(SyncCursorRecord(SyncStream.ACTIVITY, day, ver))
+                        saveCursorUnlocked(writable, SyncCursorRecord(SyncStream.ACTIVITY, day, ver))
                     }
                 }
                 wellnessPrefs.getString("next_day", null)?.let { raw ->
                     runCatching { LocalDate.parse(raw) }.getOrNull()?.let { day ->
                         val ver = wellnessPrefs.getInt("schema_version", 1)
-                        saveCursor(SyncCursorRecord(SyncStream.WELLNESS, day, ver))
+                        saveCursorUnlocked(writable, SyncCursorRecord(SyncStream.WELLNESS, day, ver))
                     }
                 }
                 val maxVersion = maxOf(
                     stepsPrefs.getLong("version", 0L),
                     activityPrefs.getLong("version", 0L),
                     wellnessPrefs.getLong("version", 0L),
+                    scalePrefs.getLong("hc_version", 0L),
                 )
                 if (maxVersion > 0L) {
                     writeMeta(writable, META_HC_VERSION, maxVersion.toString())
@@ -515,6 +538,7 @@ class SqliteSyncStateStore(
         } finally {
             writable.endTransaction()
         }
+        migrated = true
     }
 
     private fun SyncRunRecord.toContentValues(): ContentValues = ContentValues().apply {
@@ -586,8 +610,7 @@ class SqliteGarminSummaryStore(
     private val db: SynapseHealthDatabase,
 ) : GarminSummaryStore {
 
-    @Synchronized
-    override fun upsert(summary: GarminDailySummary) {
+    override fun upsert(summary: GarminDailySummary) = synchronized(db) {
         val writable = db.writableDatabase
         writable.execSQL(
             """
@@ -633,9 +656,8 @@ class SqliteGarminSummaryStore(
         )
     }
 
-    @Synchronized
-    override fun mergeFromBackup(summaries: List<GarminDailySummary>): Int {
-        if (summaries.isEmpty()) return 0
+    override fun mergeFromBackup(summaries: List<GarminDailySummary>): Int = synchronized(db) {
+        if (summaries.isEmpty()) return@synchronized 0
         val writable = db.writableDatabase
         writable.beginTransaction()
         try {
@@ -689,11 +711,10 @@ class SqliteGarminSummaryStore(
         } finally {
             writable.endTransaction()
         }
-        return summaries.size
+        summaries.size
     }
 
-    @Synchronized
-    override fun listAll(): List<GarminDailySummary> {
+    override fun listAll(): List<GarminDailySummary> = synchronized(db) {
         val results = mutableListOf<GarminDailySummary>()
         db.readableDatabase.rawQuery(
             "SELECT * FROM garmin_daily_summaries ORDER BY calendar_date DESC",
@@ -724,7 +745,7 @@ class SqliteGarminSummaryStore(
                 )
             }
         }
-        return results
+        results
     }
 }
 

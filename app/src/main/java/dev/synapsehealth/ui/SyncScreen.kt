@@ -140,14 +140,14 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     var rememberedScale by remember { mutableStateOf(scaleProfileStore.readRememberedDevice()) }
     var selectedScaleModel by remember { mutableStateOf(scaleProfileStore.readSelectedDriverId()) }
     var s400BindKey by remember { mutableStateOf(scaleProfileStore.readDriverConfig().bindKeyHex) }
-    var latestScaleRecord by remember { mutableStateOf(scaleLedger.list().firstOrNull()) }
+    var latestScaleRecord by remember { mutableStateOf<dev.synapsehealth.data.local.StoredScaleMeasurement?>(null) }
     var showScaleProfileDialog by remember { mutableStateOf(false) }
     var showS400KeyDialog by remember { mutableStateOf(false) }
     var s400KeyInput by remember { mutableStateOf("") }
     var s400KeyError by remember { mutableStateOf<String?>(null) }
 
-    var backfillDays by remember { mutableStateOf(syncStateStore.readBackfillDays()) }
-    var latestRun by remember { mutableStateOf(syncStateStore.readLatestSyncRun()) }
+    var backfillDays by remember { mutableStateOf(7) }
+    var latestRun by remember { mutableStateOf<SyncRunRecord?>(null) }
     var backupStatusMessage by remember { mutableStateOf<String?>(null) }
     var backupStatusIsError by remember { mutableStateOf(false) }
 
@@ -176,9 +176,27 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     var progressFraction by remember { mutableFloatStateOf(0f) }
     var dailyEnabled by remember { mutableStateOf(StepsSyncScheduler.isEnabled(context)) }
     var syncTimes by remember { mutableStateOf(StepsSyncScheduler.readSyncTimes(context)) }
-    var lastSuccess by remember { mutableStateOf(syncStateStore.readLastSuccess()) }
+    var lastSuccess by remember { mutableStateOf(0L) }
     var message by remember { mutableStateOf<String?>(null) }
     var isErrorMessage by remember { mutableStateOf(false) }
+
+    suspend fun reloadLocalState() {
+        val snapshot = withContext(Dispatchers.IO) {
+            Triple(
+                syncStateStore.readLastSuccess(),
+                syncStateStore.readLatestSyncRun(),
+                scaleLedger.list().firstOrNull(),
+            ) to syncStateStore.readBackfillDays()
+        }
+        lastSuccess = snapshot.first.first
+        latestRun = snapshot.first.second
+        latestScaleRecord = snapshot.first.third
+        backfillDays = snapshot.second
+    }
+
+    LaunchedEffect(Unit) {
+        reloadLocalState()
+    }
 
     val backupExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -221,9 +239,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                 scaleProfile = scaleProfileStore.readProfile()
                 rememberedScale = scaleProfileStore.readRememberedDevice()
                 selectedScaleModel = scaleProfileStore.readSelectedDriverId()
-                latestScaleRecord = scaleLedger.list().firstOrNull()
-                lastSuccess = syncStateStore.readLastSuccess()
-                latestRun = syncStateStore.readLatestSyncRun()
+                reloadLocalState()
                 backupStatusIsError = false
                 backupStatusMessage = context.getString(
                     R.string.msg_backup_restored,
@@ -245,7 +261,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
         scaleProfile = scaleProfileStore.readProfile()
         rememberedScale = scaleProfileStore.readRememberedDevice()
         selectedScaleModel = scaleProfileStore.readSelectedDriverId()
-        latestScaleRecord = scaleLedger.list().firstOrNull()
+        scope.launch { reloadLocalState() }
     }
 
     val requiredPermissions = remember {
@@ -311,9 +327,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 scope.launch {
                     if (refreshHealthConnectStatus()) {
-                        lastSuccess = syncStateStore.readLastSuccess()
-                        latestRun = syncStateStore.readLatestSyncRun()
-                        latestScaleRecord = scaleLedger.list().firstOrNull()
+                        reloadLocalState()
                     }
                 }
             }
@@ -360,7 +374,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                     }
                     lastSuccess = run.finishedAtEpochMs
                     latestRun = run
-                    latestScaleRecord = scaleLedger.list().firstOrNull()
+                    latestScaleRecord = withContext(Dispatchers.IO) { scaleLedger.list().firstOrNull() }
                     message = context.getString(R.string.msg_sync_complete)
                     manualSyncCompleted = true
                 } catch (error: Exception) {
@@ -610,7 +624,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                             scaleProfile = scaleProfileStore.readProfile()
                             rememberedScale = scaleProfileStore.readRememberedDevice()
                             selectedScaleModel = scaleProfileStore.readSelectedDriverId()
-                            latestScaleRecord = scaleLedger.list().firstOrNull()
+                            scope.launch { reloadLocalState() }
                         }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -635,6 +649,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                 modifier = Modifier.padding(innerPadding),
                 profileStore = scaleProfileStore,
                 ledger = scaleLedger,
+                reserveVersion = syncStateStore::reserveVersion,
                 healthConnectAvailable = available,
                 onRequestHealthPermissions = { permissionLauncher.launch(requestPermissions) },
                 onOpenSettingsForBindKey = { driverId ->
@@ -697,8 +712,10 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                         beginSync(trigger = SyncTrigger.BACKFILL, requestBackfillDays = backfillDays)
                     },
                     onSelectBackfillDays = { days ->
-                        syncStateStore.saveBackfillDays(days)
                         backfillDays = days
+                        scope.launch(Dispatchers.IO) {
+                            syncStateStore.saveBackfillDays(days)
+                        }
                     },
                     dailyEnabled = dailyEnabled,
                     onDailyEnabledChange = { enabled ->
@@ -793,6 +810,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                 latestScaleRecord = latestScaleRecord,
                 scaleProfileStore = scaleProfileStore,
                 scaleLedger = scaleLedger,
+                reserveVersion = syncStateStore::reserveVersion,
                 busy = busy,
                 hasError = isErrorMessage,
                 message = message,

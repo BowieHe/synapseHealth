@@ -84,8 +84,9 @@ class ActivitySyncCoordinator(
                     val version = progress.reserveVersion()
                     sink.write(enriched, version)
                     written += enriched.size
-                    toSync.forEach { (activity, fp) -> syncedFingerprints[activity.id] = fp }
-                    progress.saveSyncedFingerprints(syncedFingerprints)
+                    val newlySynced = toSync.associate { (activity, fp) -> activity.id to fp }
+                    syncedFingerprints.putAll(newlySynced)
+                    progress.saveSyncedFingerprints(newlySynced)
                 }
                 if (page.size < PAGE_SIZE) break
                 offset += page.size

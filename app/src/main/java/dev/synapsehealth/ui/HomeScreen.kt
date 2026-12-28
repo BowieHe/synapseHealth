@@ -101,9 +101,11 @@ import dev.synapsehealth.scale.bia.BodyCompositionCalculator
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 private data class PendingScaleCapture(
     val reading: ScaleReading,
@@ -130,6 +132,7 @@ fun HomeScreen(
     latestScaleRecord: StoredScaleMeasurement?,
     scaleProfileStore: ScaleProfileStore,
     scaleLedger: ScaleMeasurementStore,
+    reserveVersion: () -> Long,
     busy: Boolean,
     hasError: Boolean,
     message: String?,
@@ -162,9 +165,9 @@ fun HomeScreen(
         )
     }
 
-    var records by remember { mutableStateOf(scaleLedger.list()) }
+    var records by remember { mutableStateOf<List<StoredScaleMeasurement>>(emptyList()) }
     LaunchedEffect(latestScaleRecord) {
-        records = scaleLedger.list()
+        records = withContext(Dispatchers.IO) { scaleLedger.list() }
     }
     val activeProfile = remember { scaleProfileStore.readProfile() }
 
@@ -434,7 +437,8 @@ fun HomeScreen(
         if (syncingState == null) return@LaunchedEffect
         val result: HealthWriteResult
         if (retryMode) {
-            val retried = healthWriter.retryUnsynced(scaleProfileStore.reserveVersion())
+            val version = withContext(Dispatchers.IO) { reserveVersion() }
+            val retried = healthWriter.retryUnsynced(version)
             result = if (retried >= 0) {
                 HealthWriteResult(
                     synced = true,
@@ -450,12 +454,13 @@ fun HomeScreen(
         } else {
             val capture = pendingCapture
             result = if (capture != null) {
+                val version = withContext(Dispatchers.IO) { reserveVersion() }
                 healthWriter.write(
                     reading = capture.reading,
                     profile = capture.profile,
                     driverId = capture.driverId,
                     deviceName = capture.deviceName,
-                    version = scaleProfileStore.reserveVersion(),
+                    version = version,
                     zone = zone,
                 )
             } else {
@@ -468,7 +473,7 @@ fun HomeScreen(
         }
 
         if (result.synced) {
-            val updated = scaleLedger.list()
+            val updated = withContext(Dispatchers.IO) { scaleLedger.list() }
             records = updated
             onScaleRecordsChanged(updated.firstOrNull())
             val successState = fsm.markSyncSucceeded(syncingState)

@@ -100,6 +100,28 @@ class ActivitySyncCoordinatorTest {
         assertEquals(emptyList<Long>(), fetchedDetails)
     }
 
+    @Test
+    fun `saves only newly synced activity fingerprints incrementally`() = runBlocking {
+        val state = FakeProgress()
+        val firstRun = activity(1L, "running")
+        val secondRun = activity(2L, "cycling")
+        var currentPage = listOf(firstRun)
+        val coordinator = ActivitySyncCoordinator(
+            pageSource = { _, _, _ -> currentPage },
+            detailSource = { GarminActivityDetail() },
+            sink = { _, _ -> },
+            progress = state,
+        )
+
+        coordinator.sync(LocalDate.parse("2026-03-08"), LocalDate.parse("2026-03-09"))
+        assertEquals(listOf(setOf(1L)), state.savedBatches.map { it.keys })
+
+        currentPage = listOf(firstRun, secondRun)
+        coordinator.sync(LocalDate.parse("2026-03-08"), LocalDate.parse("2026-03-10"))
+        assertEquals(listOf(setOf(1L), setOf(2L)), state.savedBatches.map { it.keys })
+        assertEquals(setOf(1L, 2L), state.fingerprints.keys)
+    }
+
     private fun activity(id: Long, typeKey: String) = GarminActivity(
         id = id,
         name = typeKey,
@@ -118,10 +140,14 @@ class ActivitySyncCoordinatorTest {
         var nextDay: LocalDate? = null
         var version = 0L
         var fingerprints: Map<Long, String> = emptyMap()
+        val savedBatches = mutableListOf<Map<Long, String>>()
         override fun readNextDay(): LocalDate? = nextDay
         override fun saveNextDay(day: LocalDate) { nextDay = day }
         override fun reserveVersion(): Long = ++version
         override fun readSyncedFingerprints(): Map<Long, String> = fingerprints
-        override fun saveSyncedFingerprints(fingerprints: Map<Long, String>) { this.fingerprints = fingerprints }
+        override fun saveSyncedFingerprints(fingerprints: Map<Long, String>) {
+            savedBatches.add(fingerprints)
+            this.fingerprints = this.fingerprints + fingerprints
+        }
     }
 }

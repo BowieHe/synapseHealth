@@ -103,7 +103,6 @@
     <string name="progress_wellness">Syncing sleep, heart rate &amp; SpO2…</string>
     <string name="progress_done">Sync complete</string>
 
-    <string name="record_title">Synced · %1$s</string>
     <string name="record_summary">Workouts %1$d · Sleep %2$d · HR %3$dd</string>
     <string name="record_detail_range">Sync Window: %1$s to %2$s · %3$s (%4$s)</string>
     <string name="sync_mode_incremental">Incremental</string>

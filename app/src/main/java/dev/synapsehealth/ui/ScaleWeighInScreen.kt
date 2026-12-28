@@ -10,16 +10,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -46,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,6 +106,7 @@ fun ScaleWeighInContent(
     modifier: Modifier = Modifier,
     profileStore: ScaleProfileStore,
     ledger: ScaleMeasurementStore,
+    reserveVersion: () -> Long,
     healthConnectAvailable: Boolean,
     onRequestHealthPermissions: () -> Unit,
     onOpenSettingsForBindKey: (driverId: String) -> Unit,
@@ -116,7 +119,10 @@ fun ScaleWeighInContent(
 
     var profile by remember { mutableStateOf(profileStore.readProfile()) }
     var remembered by remember { mutableStateOf(profileStore.readRememberedDevice()) }
-    var records by remember { mutableStateOf(ledger.list()) }
+    var records by remember { mutableStateOf<List<StoredScaleMeasurement>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        records = withContext(Dispatchers.IO) { ledger.list() }
+    }
     var expandedId by remember { mutableStateOf<String?>(null) }
     var uiState by remember { mutableStateOf<WeighInUiState>(WeighInUiState.Idle) }
     var showProfileDialog by remember { mutableStateOf(false) }
@@ -197,11 +203,11 @@ fun ScaleWeighInContent(
                                     profile = activeProfile,
                                     driverId = driverId,
                                     deviceName = deviceName,
-                                    version = profileStore.reserveVersion(),
+                                    version = reserveVersion(),
                                     zone = zone,
                                 )
                             }
-                            records = ledger.list()
+                            records = withContext(Dispatchers.IO) { ledger.list() }
                             uiState = WeighInUiState.Saved(
                                 weightKg = result.stored.measurement.weightKg,
                                 bodyFatPercent = result.stored.measurement.bodyFatPercent,
@@ -278,12 +284,12 @@ fun ScaleWeighInContent(
                     val destination = HealthConnectBodyMeasurementDestination(HealthConnectClient.getOrCreate(context))
                     if (!destination.hasWritePermissions()) return@withContext -1
                     ScaleWeighInCoordinator(ledger = ledger, destination = destination)
-                        .retryUnsynced(profileStore.reserveVersion())
+                        .retryUnsynced(reserveVersion())
                 }
                 if (retried < 0) {
                     onRequestHealthPermissions()
                 } else {
-                    records = ledger.list()
+                    records = withContext(Dispatchers.IO) { ledger.list() }
                     exportNotice = context.getString(R.string.scale_msg_retried, retried)
                 }
             } catch (error: Exception) {
@@ -339,19 +345,18 @@ fun ScaleWeighInContent(
         uiState is WeighInUiState.MeasuringImpedance
     val unsyncedCount = records.count { HealthConnectBodyMeasurementDestination.DESTINATION_ID !in it.syncedDestinations }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Live weigh-in card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = FlexokiColors.GreenSoft),
-        ) {
+        item(key = "live-weigh-in-card") {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = FlexokiColors.GreenSoft),
+            ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -481,132 +486,140 @@ fun ScaleWeighInContent(
                     Text(notice, color = FlexokiColors.Muted, fontSize = 12.sp)
                 }
             }
+            }
         }
 
-        // 30-day ledger header + actions
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.scale_history_title),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = FlexokiColors.Ink,
-            )
-            Row {
-                if (unsyncedCount > 0) {
-                    IconButton(onClick = { retryUnsyncedRecords() }) {
+        // Permanent scale history header + actions
+        item(key = "scale-history-header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.scale_history_title),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = FlexokiColors.Ink,
+                )
+                Row {
+                    if (unsyncedCount > 0) {
+                        IconButton(onClick = { retryUnsyncedRecords() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.cd_retry_scale_sync),
+                                tint = FlexokiColors.Red,
+                            )
+                        }
+                    }
+                    IconButton(onClick = { showProfileDialog = true }) {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(R.string.cd_retry_scale_sync),
-                            tint = FlexokiColors.Red,
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = stringResource(R.string.cd_edit_scale_profile),
+                            tint = FlexokiColors.Cyan,
                         )
                     }
-                }
-                IconButton(onClick = { showProfileDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = stringResource(R.string.cd_edit_scale_profile),
-                        tint = FlexokiColors.Cyan,
-                    )
-                }
-                if (records.isNotEmpty()) {
-                    IconButton(onClick = { exportLauncher.launch("synapsehealth-scale-history.json") }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = stringResource(R.string.cd_export_scale_json),
-                            tint = FlexokiColors.Blue,
-                        )
+                    if (records.isNotEmpty()) {
+                        IconButton(onClick = { exportLauncher.launch("synapsehealth-scale-history.json") }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = stringResource(R.string.cd_export_scale_json),
+                                tint = FlexokiColors.Blue,
+                            )
+                        }
                     }
                 }
             }
         }
 
         if (records.isEmpty()) {
-            Text(
-                text = stringResource(R.string.scale_history_empty),
-                color = FlexokiColors.Muted,
-                fontSize = 13.sp,
-            )
+            item(key = "scale-history-empty") {
+                Text(
+                    text = stringResource(R.string.scale_history_empty),
+                    color = FlexokiColors.Muted,
+                    fontSize = 13.sp,
+                )
+            }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                records.forEach { item ->
-                    val m = item.measurement
-                    val isSynced = HealthConnectBodyMeasurementDestination.DESTINATION_ID in item.syncedDestinations
-                    val isExpanded = expandedId == m.id
-                    val timeStr = dateTimeFmt.format(m.measuredAt.atZone(zone))
-                    val headline = buildString {
-                        append(String.format(Locale.US, "%.2f kg", m.weightKg))
-                        m.bodyFatPercent?.let { append(String.format(Locale.US, " · %.1f%%", it)) }
-                    }
-                    Card(
-                        modifier = Modifier.fillMaxWidth().animateContentSize(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = FlexokiColors.Bg2),
+            items(records, key = { it.measurement.id }) { item ->
+                val m = item.measurement
+                val isSynced = HealthConnectBodyMeasurementDestination.DESTINATION_ID in item.syncedDestinations
+                val isExpanded = expandedId == m.id
+                val timeStr = dateTimeFmt.format(m.measuredAt.atZone(zone))
+                val headline = buildString {
+                    append(String.format(Locale.US, "%.2f kg", m.weightKg))
+                    m.bodyFatPercent?.let { append(String.format(Locale.US, " · %.1f%%", it)) }
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = FlexokiColors.Bg2),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expandedId = if (isExpanded) null else m.id },
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { expandedId = if (isExpanded) null else m.id },
-                        ) {
-                            ListItem(
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                headlineContent = { Text(headline, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) },
-                                supportingContent = { Text("$timeStr · ${m.deviceName}", fontSize = 12.sp) },
-                                trailingContent = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = if (isSynced) Icons.Rounded.CheckCircle else Icons.Rounded.Refresh,
-                                            contentDescription = null,
-                                            tint = if (isSynced) FlexokiColors.Cyan else FlexokiColors.Red,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Icon(
-                                            imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                            contentDescription = stringResource(if (isExpanded) R.string.cd_collapse else R.string.cd_expand),
-                                            tint = FlexokiColors.Muted,
-                                        )
-                                    }
-                                },
-                            )
-                            if (isExpanded) {
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = FlexokiColors.UiLine)
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text(headline, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) },
+                            supportingContent = { Text("$timeStr · ${m.deviceName}", fontSize = 12.sp) },
+                            trailingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = if (isSynced) Icons.Rounded.CheckCircle else Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        tint = if (isSynced) FlexokiColors.Cyan else FlexokiColors.Red,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Icon(
+                                        imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = stringResource(if (isExpanded) R.string.cd_collapse else R.string.cd_expand),
+                                        tint = FlexokiColors.Muted,
+                                    )
+                                }
+                            },
+                        )
+                        if (isExpanded) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = FlexokiColors.UiLine)
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                val detailLines = buildList {
+                                    add("BMI: ${String.format(Locale.US, "%.1f", m.bmi)}")
+                                    m.bmrKcalPerDay?.let { add("BMR: ${it.toInt()} kcal/d") }
+                                    m.leanBodyMassKg?.let { add("LBM: ${String.format(Locale.US, "%.2f", it)} kg") }
+                                    m.bodyWaterMassKg?.let { add("Water: ${String.format(Locale.US, "%.2f", it)} kg") }
+                                    m.boneMassKg?.let { add("Bone: ${String.format(Locale.US, "%.2f", it)} kg") }
+                                    m.visceralFatIndex?.let { add("Visceral Fat: ${it.toInt()}") }
+                                    m.proteinPercent?.let { add("Protein: ${String.format(Locale.US, "%.1f", it)}%") }
+                                    m.skeletalMusclePercent?.let { add("Skeletal Muscle: ${String.format(Locale.US, "%.1f", it)}%") }
+                                    m.rawImpedanceOhm?.let { add("Impedance: ${it.toInt()} Ω") }
+                                    m.heartRateBpm?.let { add("HR: $it bpm") }
+                                }
+                                detailLines.forEach { line ->
+                                    Text(line, fontSize = 12.sp, color = FlexokiColors.Muted)
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.End,
                                 ) {
-                                    val detailLines = buildList {
-                                        add("BMI: ${String.format(Locale.US, "%.1f", m.bmi)}")
-                                        m.bmrKcalPerDay?.let { add("BMR: ${it.toInt()} kcal/d") }
-                                        m.leanBodyMassKg?.let { add("LBM: ${String.format(Locale.US, "%.2f", it)} kg") }
-                                        m.bodyWaterMassKg?.let { add("Water: ${String.format(Locale.US, "%.2f", it)} kg") }
-                                        m.boneMassKg?.let { add("Bone: ${String.format(Locale.US, "%.2f", it)} kg") }
-                                        m.visceralFatIndex?.let { add("Visceral Fat: ${it.toInt()}") }
-                                        m.proteinPercent?.let { add("Protein: ${String.format(Locale.US, "%.1f", it)}%") }
-                                        m.skeletalMusclePercent?.let { add("Skeletal Muscle: ${String.format(Locale.US, "%.1f", it)}%") }
-                                        m.rawImpedanceOhm?.let { add("Impedance: ${it.toInt()} Ω") }
-                                        m.heartRateBpm?.let { add("HR: $it bpm") }
-                                    }
-                                    detailLines.forEach { line ->
-                                        Text(line, fontSize = 12.sp, color = FlexokiColors.Muted)
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                        horizontalArrangement = Arrangement.End,
-                                    ) {
-                                        IconButton(onClick = {
-                                            ledger.delete(m.id)
-                                            records = ledger.list()
-                                            if (expandedId == m.id) expandedId = null
-                                        }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Delete,
-                                                contentDescription = stringResource(R.string.cd_delete_scale_record),
-                                                tint = FlexokiColors.Red,
-                                            )
+                                    IconButton(onClick = {
+                                        val targetId = m.id
+                                        scope.launch {
+                                            records = withContext(Dispatchers.IO) {
+                                                ledger.delete(targetId)
+                                                ledger.list()
+                                            }
+                                            if (expandedId == targetId) expandedId = null
                                         }
+                                    }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = stringResource(R.string.cd_delete_scale_record),
+                                            tint = FlexokiColors.Red,
+                                        )
                                     }
                                 }
                             }

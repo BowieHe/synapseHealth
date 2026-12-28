@@ -103,7 +103,6 @@
     <string name="progress_wellness">正在同步睡眠、心率与血氧…</string>
     <string name="progress_done">同步完成</string>
 
-    <string name="record_title">最近同步 · %1$s</string>
     <string name="record_summary">运动 %1$d 条 · 睡眠 %2$d 条 · 心率 %3$d 天</string>
     <string name="record_detail_range">同步区间：%1$s 至 %2$s · %3$s（%4$s）</string>
     <string name="sync_mode_incremental">增量</string>

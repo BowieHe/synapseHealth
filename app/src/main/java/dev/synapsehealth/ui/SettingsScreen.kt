@@ -167,75 +167,89 @@ internal fun SettingsContent(
         }
 
         SettingsGroup {
-            ListItem(
-                colors = listItemColors,
-                headlineContent = {
-                    Text(stringResource(R.string.setting_auto_sync_title), fontWeight = FontWeight.SemiBold)
-                },
-                trailingContent = {
-                    Switch(
-                        checked = dailyEnabled,
-                        enabled = !busy,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(HomeDesignTokens.SIGNAL),
-                            uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = Color(HomeDesignTokens.HAIRLINE),
-                        ),
-                        onCheckedChange = onDailyEnabledChange,
-                    )
-                },
-            )
-            if (dailyEnabled) {
-                ListItem(
-                    colors = listItemColors,
-                    headlineContent = {
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            syncTimes.forEach { slot ->
-                                val canRemove = syncTimes.size > 1
-                                InputChip(
-                                    selected = true,
-                                    enabled = timeEditable,
-                                    onClick = { onEditSyncTime(slot) },
-                                    label = { Text(timeFormatter.format(slot), fontSize = 13.sp) },
-                                    trailingIcon = if (canRemove) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = stringResource(R.string.cd_remove_time),
-                                                modifier = Modifier
-                                                    .size(16.dp)
-                                                    .clickable(enabled = timeEditable) {
-                                                        onRemoveSyncTime(slot)
-                                                    },
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                )
-                            }
-                        }
-                    },
-                    trailingContent = {
-                        TextButton(
-                            enabled = timeEditable && canAddSyncTime,
-                            onClick = onAddSyncTime,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = stringResource(R.string.cd_add_time),
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(2.dp))
-                            Text(stringResource(R.string.action_add), fontSize = 12.sp)
-                        }
-                    },
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 6.dp,
+                        bottom = if (dailyEnabled) 0.dp else 6.dp,
+                    ),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.setting_auto_sync_title),
+                    color = Color(HomeDesignTokens.INK),
+                    fontWeight = FontWeight.SemiBold,
                 )
+                Switch(
+                    checked = dailyEnabled,
+                    enabled = !busy,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = Color(HomeDesignTokens.SIGNAL),
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = Color(HomeDesignTokens.HAIRLINE),
+                    ),
+                    onCheckedChange = onDailyEnabledChange,
+                )
+            }
+            if (dailyEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 12.dp, top = 0.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        syncTimes.forEach { slot ->
+                            val canRemove = syncTimes.size > 1
+                            InputChip(
+                                selected = true,
+                                enabled = timeEditable,
+                                onClick = { onEditSyncTime(slot) },
+                                label = { Text(timeFormatter.format(slot), fontSize = 13.sp) },
+                                trailingIcon = if (canRemove) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.cd_remove_time),
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clickable(enabled = timeEditable) {
+                                                    onRemoveSyncTime(slot)
+                                                },
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
+                    TextButton(
+                        enabled = timeEditable && canAddSyncTime,
+                        onClick = onAddSyncTime,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.cd_add_time),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text(stringResource(R.string.action_add), fontSize = 12.sp)
+                    }
+                }
             }
         }
 

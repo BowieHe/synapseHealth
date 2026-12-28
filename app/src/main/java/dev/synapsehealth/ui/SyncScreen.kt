@@ -2,9 +2,11 @@ package dev.synapsehealth.ui
 
 import android.app.Activity
 import android.app.TimePickerDialog
+import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,14 +57,17 @@ import dev.synapsehealth.data.healthconnect.HealthConnectActivityGateway
 import dev.synapsehealth.data.healthconnect.HealthConnectBodyMeasurementDestination
 import dev.synapsehealth.data.healthconnect.HealthConnectStepsGateway
 import dev.synapsehealth.data.healthconnect.HealthConnectWellnessGateway
-import dev.synapsehealth.data.local.ActivitySyncState
 import dev.synapsehealth.data.local.AppLanguage
 import dev.synapsehealth.data.local.AppLanguageStore
-import dev.synapsehealth.data.local.MAX_SYNC_DAYS
-import dev.synapsehealth.data.local.ScaleMeasurementLedger
+import dev.synapsehealth.data.local.LatestSyncRecord
 import dev.synapsehealth.data.local.ScaleProfileStore
-import dev.synapsehealth.data.local.StepsSyncState
-import dev.synapsehealth.data.local.WellnessSyncState
+import dev.synapsehealth.data.local.SqliteScaleMeasurementStore
+import dev.synapsehealth.data.local.SqliteSyncStateStore
+import dev.synapsehealth.data.local.SyncRunFormatter
+import dev.synapsehealth.data.local.SyncRunRecord
+import dev.synapsehealth.data.local.SyncTrigger
+import dev.synapsehealth.data.local.SynapseBackupManager
+import dev.synapsehealth.data.local.SynapseHealthDatabase
 import dev.synapsehealth.domain.StepsSyncRunner
 import dev.synapsehealth.scale.drivers.MiScaleS400Driver
 import dev.synapsehealth.security.PersonalApiKeyStore
@@ -121,13 +126,12 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val keyStore = remember { PersonalApiKeyStore(context) }
-    val stepsState = remember { StepsSyncState(context) }
-    val activityState = remember { ActivitySyncState(context) }
-    val wellnessState = remember { WellnessSyncState(context) }
+    val db = remember { SynapseHealthDatabase.getInstance(context) }
+    val syncStateStore = remember { SqliteSyncStateStore(db, context) }
     val scaleProfileStore = remember { ScaleProfileStore(context) }
-    val scaleLedger = remember { ScaleMeasurementLedger(defaultScaleLedgerFile(context)) }
+    val scaleLedger = remember { SqliteScaleMeasurementStore(db, defaultScaleLedgerFile(context)) }
+    val backupManager = remember { SynapseBackupManager.fromContext(context) }
     val zone = remember { ZoneId.systemDefault() }
-    val today = remember { LocalDate.now(zone) }
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
     val shortDateTimeFormatter = remember { DateTimeFormatter.ofPattern("MM-dd HH:mm") }
 
@@ -142,9 +146,10 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     var s400KeyInput by remember { mutableStateOf("") }
     var s400KeyError by remember { mutableStateOf<String?>(null) }
 
-    var dateRange by remember { mutableStateOf(activityState.readDateRange(today)) }
-    var latestRecord by remember { mutableStateOf(activityState.readLatestRecord()) }
-    var recordExpanded by remember { mutableStateOf(false) }
+    var backfillDays by remember { mutableStateOf(syncStateStore.readBackfillDays()) }
+    var latestRun by remember { mutableStateOf(syncStateStore.readLatestSyncRun()) }
+    var backupStatusMessage by remember { mutableStateOf<String?>(null) }
+    var backupStatusIsError by remember { mutableStateOf(false) }
 
     var keyInput by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf(false) }
@@ -153,12 +158,8 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     var syncAfterKey by remember { mutableStateOf(false) }
     var keyError by remember { mutableStateOf<String?>(null) }
 
-    var showRangeDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var currentLanguage by remember { mutableStateOf(AppLanguageStore.read(context)) }
-    var rangeStartInput by remember { mutableStateOf(dateRange.first.toString()) }
-    var rangeEndInput by remember { mutableStateOf(dateRange.second.toString()) }
-    var rangeError by remember { mutableStateOf<String?>(null) }
 
     var permissionGranted by remember { mutableStateOf(false) }
     var available by remember { mutableStateOf(false) }
@@ -175,9 +176,63 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     var progressFraction by remember { mutableFloatStateOf(0f) }
     var dailyEnabled by remember { mutableStateOf(StepsSyncScheduler.isEnabled(context)) }
     var syncTimes by remember { mutableStateOf(StepsSyncScheduler.readSyncTimes(context)) }
-    var lastSuccess by remember { mutableStateOf(stepsState.lastSuccess()) }
+    var lastSuccess by remember { mutableStateOf(syncStateStore.readLastSuccess()) }
     var message by remember { mutableStateOf<String?>(null) }
     var isErrorMessage by remember { mutableStateOf(false) }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val json = backupManager.exportBackupJson()
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Unable to open destination file")
+                }
+            }.onSuccess {
+                backupStatusIsError = false
+                backupStatusMessage = context.getString(R.string.msg_backup_exported)
+            }.onFailure {
+                backupStatusIsError = true
+                backupStatusMessage = context.getString(R.string.msg_backup_export_failed)
+            }
+        }
+    }
+
+    val backupRestoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                        it.readText()
+                    } ?: error("Unable to read backup file")
+                    backupManager.restoreBackupJson(raw)
+                }
+            }.onSuccess { summary ->
+                scaleProfile = scaleProfileStore.readProfile()
+                rememberedScale = scaleProfileStore.readRememberedDevice()
+                selectedScaleModel = scaleProfileStore.readSelectedDriverId()
+                latestScaleRecord = scaleLedger.list().firstOrNull()
+                lastSuccess = syncStateStore.readLastSuccess()
+                latestRun = syncStateStore.readLatestSyncRun()
+                backupStatusIsError = false
+                backupStatusMessage = context.getString(
+                    R.string.msg_backup_restored,
+                    summary.scaleMeasurements,
+                    summary.garminSummaries,
+                )
+            }.onFailure {
+                backupStatusIsError = true
+                backupStatusMessage = context.getString(R.string.msg_backup_restore_failed)
+            }
+        }
+    }
 
     BackHandler(enabled = route != ScreenRoute.Home) {
         route = if (route == ScreenRoute.ScaleDevice) ScreenRoute.Settings else ScreenRoute.Home
@@ -250,8 +305,8 @@ fun SyncScreen(privacyOnly: Boolean = false) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 scope.launch {
                     if (refreshHealthConnectStatus()) {
-                        lastSuccess = stepsState.lastSuccess()
-                        latestRecord = activityState.readLatestRecord()
+                        lastSuccess = syncStateStore.readLastSuccess()
+                        latestRun = syncStateStore.readLatestSyncRun()
                         latestScaleRecord = scaleLedger.list().firstOrNull()
                     }
                 }
@@ -261,7 +316,10 @@ fun SyncScreen(privacyOnly: Boolean = false) {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    fun beginSync() {
+    fun beginSync(
+        trigger: SyncTrigger = SyncTrigger.MANUAL,
+        requestBackfillDays: Int? = null,
+    ) {
         manualSyncCompleted = false
         progressFraction = 0f
         progressPhase = ""
@@ -287,12 +345,16 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                 progressFraction = 0.05f
                 message = null
                 try {
-                    StepsSyncRunner(context).sync { update ->
+                    val run = StepsSyncRunner(context).sync(
+                        trigger = trigger,
+                        backfillDays = requestBackfillDays,
+                    ) { update ->
                         progressPhase = update.phase
                         progressFraction = update.fraction
                     }
-                    lastSuccess = stepsState.lastSuccess()
-                    latestRecord = activityState.readLatestRecord()
+                    lastSuccess = run.finishedAtEpochMs
+                    latestRun = run
+                    latestScaleRecord = scaleLedger.list().firstOrNull()
                     message = context.getString(R.string.msg_sync_complete)
                     manualSyncCompleted = true
                 } catch (error: Exception) {
@@ -385,79 +447,6 @@ fun SyncScreen(privacyOnly: Boolean = false) {
             },
             dismissButton = {
                 TextButton(enabled = !busy, onClick = { showKeyDialog = false; keyInput = "" }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
-
-    if (showRangeDialog) {
-        AlertDialog(
-            containerColor = FlexokiColors.Paper,
-            onDismissRequest = { showRangeDialog = false },
-            title = { Text(stringResource(R.string.dialog_range_title), fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
-                            rangeStartInput = today.minusDays(7).toString()
-                            rangeEndInput = today.toString()
-                            rangeError = null
-                        }) { Text(stringResource(R.string.preset_7d)) }
-                        TextButton(onClick = {
-                            rangeStartInput = today.minusDays(14).toString()
-                            rangeEndInput = today.toString()
-                            rangeError = null
-                        }) { Text(stringResource(R.string.preset_14d)) }
-                        TextButton(onClick = {
-                            rangeStartInput = today.minusDays(MAX_SYNC_DAYS).toString()
-                            rangeEndInput = today.toString()
-                            rangeError = null
-                        }) { Text(stringResource(R.string.preset_30d)) }
-                    }
-                    Text(stringResource(R.string.dialog_range_note), color = FlexokiColors.Muted, fontSize = 12.sp)
-                    OutlinedTextField(
-                        value = rangeStartInput,
-                        onValueChange = { rangeStartInput = it; rangeError = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.dialog_range_start)) },
-                        singleLine = true,
-                    )
-                    OutlinedTextField(
-                        value = rangeEndInput,
-                        onValueChange = { rangeEndInput = it; rangeError = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.dialog_range_end)) },
-                        singleLine = true,
-                    )
-                    rangeError?.let { Text(it, color = FlexokiColors.Red, fontSize = 13.sp) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val parsedStart = runCatching { LocalDate.parse(rangeStartInput.trim()) }.getOrNull()
-                    val parsedEnd = runCatching { LocalDate.parse(rangeEndInput.trim()) }.getOrNull()
-                    val earliest = today.minusDays(MAX_SYNC_DAYS)
-                    when {
-                        parsedStart == null || parsedEnd == null ->
-                            rangeError = context.getString(R.string.dialog_range_err_invalid)
-                        parsedStart.isAfter(parsedEnd) ->
-                            rangeError = context.getString(R.string.dialog_range_err_order)
-                        parsedStart.isBefore(earliest) ->
-                            rangeError = context.getString(R.string.dialog_range_err_min, earliest.toString())
-                        parsedEnd.isAfter(today) ->
-                            rangeError = context.getString(R.string.dialog_range_err_max, today.toString())
-                        else -> {
-                            activityState.saveDateRange(parsedStart, parsedEnd)
-                            wellnessState.clearCursor()
-                            dateRange = parsedStart to parsedEnd
-                            showRangeDialog = false
-                        }
-                    }
-                }) { Text(stringResource(R.string.action_done)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRangeDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -695,21 +684,15 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                     ?: stringResource(R.string.language_system_with_current, systemLanguageLabel)
                 SettingsContent(
                     modifier = Modifier.padding(innerPadding),
-                    dateStart = dateRange.first,
-                    dateEnd = dateRange.second,
+                    backfillDays = backfillDays,
                     busy = busy,
-                    onSync = { beginSync() },
-                    onEditRange = {
-                        rangeStartInput = dateRange.first.toString()
-                        rangeEndInput = dateRange.second.toString()
-                        rangeError = null
-                        showRangeDialog = true
+                    onBackfillSync = {
+                        route = ScreenRoute.Home
+                        beginSync(trigger = SyncTrigger.BACKFILL, requestBackfillDays = backfillDays)
                     },
-                    onSelectRangeDays = { days ->
-                        val selectedStart = today.minusDays((days - 1).toLong())
-                        activityState.saveDateRange(selectedStart, today)
-                        wellnessState.clearCursor()
-                        dateRange = selectedStart to today
+                    onSelectBackfillDays = { days ->
+                        syncStateStore.saveBackfillDays(days)
+                        backfillDays = days
                     },
                     dailyEnabled = dailyEnabled,
                     onDailyEnabledChange = { enabled ->
@@ -780,6 +763,17 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                         rememberedScale = scaleProfileStore.readRememberedDevice()
                         route = ScreenRoute.ScaleDevice
                     },
+                    onExportBackup = {
+                        backupStatusMessage = null
+                        val fileName = "synapsehealth-backup-${LocalDate.now(zone)}.json"
+                        backupExportLauncher.launch(fileName)
+                    },
+                    onRestoreBackup = {
+                        backupStatusMessage = null
+                        backupRestoreLauncher.launch(arrayOf("application/json", "*/*"))
+                    },
+                    backupStatusMessage = backupStatusMessage,
+                    backupStatusIsError = backupStatusIsError,
                     languageLabel = languageLabel,
                     onLanguageClick = { showLanguageDialog = true },
                 )
@@ -789,7 +783,7 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                 modifier = Modifier.padding(innerPadding),
                 headline = homeHeadline,
                 nextSyncSubtitle = nextSyncSubtitle,
-                latestRecord = latestRecord,
+                latestRecord = latestRun?.let { formatLatestSyncRecord(context, it, zone) },
                 latestScaleRecord = latestScaleRecord,
                 scaleProfileStore = scaleProfileStore,
                 scaleLedger = scaleLedger,
@@ -801,13 +795,17 @@ fun SyncScreen(privacyOnly: Boolean = false) {
                 manualSyncCompleted = manualSyncCompleted,
                 healthConnectAvailable = available,
                 healthConnectPermissionGranted = permissionGranted,
-                onSettingsClick = { route = ScreenRoute.Settings },
-                onSync = { beginSync() },
-                    onOpenScalePage = {
-                        selectedScaleModel = scaleProfileStore.readSelectedDriverId()
-                        rememberedScale = scaleProfileStore.readRememberedDevice()
-                        route = ScreenRoute.ScaleDevice
-                    },
+                onSettingsClick = {
+                    backupStatusMessage = null
+                    route = ScreenRoute.Settings
+                },
+                onSync = { beginSync(trigger = SyncTrigger.MANUAL) },
+                onOpenScaleHistory = { route = ScreenRoute.Scale },
+                onOpenScaleDeviceSettings = {
+                    selectedScaleModel = scaleProfileStore.readSelectedDriverId()
+                    rememberedScale = scaleProfileStore.readRememberedDevice()
+                    route = ScreenRoute.ScaleDevice
+                },
                 onScaleRecordsChanged = { latestScaleRecord = it },
                 onRequestHealthPermissions = { permissionLauncher.launch(requestPermissions) },
                 onOpenBindKeySettings = { driverId ->
@@ -821,4 +819,71 @@ fun SyncScreen(privacyOnly: Boolean = false) {
             )
         }
     }
+}
+
+private fun formatLatestSyncRecord(
+    context: Context,
+    run: SyncRunRecord,
+    zone: ZoneId,
+): LatestSyncRecord {
+    val modeLabel = context.getString(
+        if (run.triggerType == SyncTrigger.BACKFILL) R.string.sync_mode_backfill else R.string.sync_mode_incremental,
+    )
+    val skippedNote = if (run.skippedTypes.isEmpty()) {
+        ""
+    } else {
+        context.getString(R.string.record_detail_skipped, run.skippedTypes.joinToString())
+    }
+    val details = buildList {
+        add(
+            context.getString(
+                R.string.record_detail_range,
+                SyncRunFormatter.formatRangeLine(run, zone, modeLabel),
+            ),
+        )
+        add(context.getString(R.string.record_detail_steps, run.stepsDays))
+        add(
+            context.getString(
+                R.string.record_detail_activities,
+                run.activitiesFetched,
+                run.activitiesWritten,
+                skippedNote,
+            ),
+        )
+        add(
+            context.getString(
+                R.string.record_detail_wellness,
+                run.sleepSessions,
+                run.heartRateDays,
+                run.spo2Readings,
+                run.weightEntries,
+            ),
+        )
+        add(
+            context.getString(
+                R.string.record_detail_wellness_extra,
+                run.restingHrDays,
+                run.vo2MaxEntries,
+                run.hrvDays,
+                run.hydrationDays,
+            ),
+        )
+        if (run.scaleRetried > 0) {
+            add(context.getString(R.string.record_detail_scale_retried, run.scaleRetried))
+        }
+    }
+    return LatestSyncRecord(
+        title = SyncRunFormatter.formatTimestampTitle(
+            prefix = context.getString(R.string.section_latest_sync),
+            finishedAtEpochMs = run.finishedAtEpochMs,
+            zone = zone,
+        ),
+        summary = context.getString(
+            R.string.record_summary,
+            run.activitiesWritten,
+            run.sleepSessions,
+            run.heartRateDays,
+        ),
+        details = details,
+    )
 }

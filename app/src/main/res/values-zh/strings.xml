@@ -105,12 +105,27 @@
 
     <string name="record_title">最近同步 · %1$s</string>
     <string name="record_summary">运动 %1$d 条 · 睡眠 %2$d 条 · 心率 %3$d 天</string>
-    <string name="record_detail_range">时间范围：%1$s 至 %2$s</string>
+    <string name="record_detail_range">同步区间：%1$s</string>
+    <string name="sync_mode_incremental">增量</string>
+    <string name="sync_mode_backfill">回补</string>
     <string name="record_detail_steps">每日步数：写入 %1$d 天</string>
     <string name="record_detail_activities">运动记录：读取 %1$d 条，写入 %2$d 条%3$s</string>
     <string name="record_detail_skipped"> · 跳过: %1$s</string>
     <string name="record_detail_wellness">日常健康：睡眠 %1$d 条 · 心率 %2$d 天 · 血氧 %3$d 条 · 体重 %4$d 条</string>
     <string name="record_detail_wellness_extra">扩展指标：静息心率 %1$d 天 · 最大摄氧量 %2$d 条 · HRV %3$d 天 · 饮水 %4$d 天</string>
+    <string name="record_detail_scale_retried">体脂秤补传：写入 %1$d 条历史称重</string>
+
+    <string name="setting_backfill_prefix">手动回补最近</string>
+    <string name="setting_backfill_suffix">天</string>
+    <string name="settings_section_backup">本地数据备份</string>
+    <string name="setting_backup_export_title">导出备份</string>
+    <string name="setting_backup_export_subtitle">导出体脂秤历史、每日健康汇总与同步日志为 JSON（不含密钥）</string>
+    <string name="setting_backup_restore_title">恢复备份</string>
+    <string name="setting_backup_restore_subtitle">从备份 JSON 合并恢复到本地 SQLite 数据库</string>
+    <string name="msg_backup_exported">本地备份已导出。</string>
+    <string name="msg_backup_restored">已恢复 %1$d 条体脂秤记录与 %2$d 天健康汇总。</string>
+    <string name="msg_backup_export_failed">导出备份失败。</string>
+    <string name="msg_backup_restore_failed">备份文件无效或读取失败。</string>
 
     <!-- Messages & errors -->
     <string name="msg_key_saved">密钥已保存。</string>
@@ -139,7 +154,7 @@
     <string name="cd_stop_weigh_in">停止称重</string>
     <string name="cd_retry_scale_sync">补同步到 Health Connect</string>
     <string name="cd_edit_scale_profile">编辑个人身体资料</string>
-    <string name="cd_export_scale_json">导出 30 天称重 JSON</string>
+    <string name="cd_export_scale_json">导出全部称重 JSON</string>
     <string name="cd_delete_scale_record">删除该条记录</string>
     <string name="cd_forget_scale">忘记已记住的体脂秤</string>
 
@@ -153,11 +168,11 @@
     <string name="scale_scanning_hint">请踩亮体脂秤并保持站立…</string>
     <string name="scale_connected_hint">已连接 %1$s · 请光脚站上体脂秤</string>
     <string name="scale_keep_standing_hint">体重已锁定 · 请继续光脚站立约 6 秒测体脂</string>
-    <string name="scale_saved_and_synced">已保留至本地（30天）并同步到 Health Connect</string>
-    <string name="scale_saved_local_only">已保存在本地（30天）· 点击刷新图标补同步</string>
-    <string name="scale_history_title">最近 30 天称重</string>
-    <string name="scale_history_empty">最近 30 天暂无体脂秤记录。</string>
-    <string name="scale_msg_exported">已导出 30 天称重 JSON。</string>
+    <string name="scale_saved_and_synced">已永久保存至本地并同步到 Health Connect</string>
+    <string name="scale_saved_local_only">已永久保存在本地 · 点击刷新图标补同步</string>
+    <string name="scale_history_title">历史称重记录</string>
+    <string name="scale_history_empty">暂无体脂秤历史记录。</string>
+    <string name="scale_msg_exported">已导出全部称重 JSON。</string>
     <string name="scale_msg_retried">已补同步 %1$d 条记录到 Health Connect。</string>
     <string name="scale_error_ble_permission">需要蓝牙与位置权限才能扫描体脂秤广播。</string>
     <string name="scale_error_bind_key_required">小米 S400 需在体脂秤设置中填写 32 位 Bind Key。</string>

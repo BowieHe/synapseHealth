@@ -8,7 +8,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import dev.synapsehealth.data.healthconnect.HealthConnectBodyMeasurementDestination
-import dev.synapsehealth.data.local.ScaleMeasurementLedger
+import dev.synapsehealth.data.local.ScaleMeasurementStore
 import dev.synapsehealth.data.local.ScaleProfileStore
 import dev.synapsehealth.domain.BodyMeasurementDestination
 import dev.synapsehealth.domain.ScaleWeighInCoordinator
@@ -128,7 +128,7 @@ class AndroidBleScaleScanner(
 class AndroidHealthDataWriter(
     context: Context,
     private val profileStore: ScaleProfileStore,
-    private val ledger: ScaleMeasurementLedger,
+    private val ledger: ScaleMeasurementStore,
     private val healthConnectAvailable: () -> Boolean,
 ) : HealthDataWriter {
     private val appContext = context.applicationContext

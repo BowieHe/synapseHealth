@@ -70,6 +70,7 @@ import dev.synapsehealth.R
 import dev.synapsehealth.data.healthconnect.HealthConnectBodyMeasurementDestination
 import dev.synapsehealth.data.local.RememberedScaleDevice
 import dev.synapsehealth.data.local.ScaleMeasurementLedger
+import dev.synapsehealth.data.local.ScaleMeasurementStore
 import dev.synapsehealth.data.local.ScaleProfileStore
 import dev.synapsehealth.data.local.StoredScaleMeasurement
 import dev.synapsehealth.domain.ScaleWeighInCoordinator
@@ -102,7 +103,7 @@ private sealed interface WeighInUiState {
 fun ScaleWeighInContent(
     modifier: Modifier = Modifier,
     profileStore: ScaleProfileStore,
-    ledger: ScaleMeasurementLedger,
+    ledger: ScaleMeasurementStore,
     healthConnectAvailable: Boolean,
     onRequestHealthPermissions: () -> Unit,
     onOpenSettingsForBindKey: (driverId: String) -> Unit,
@@ -512,7 +513,7 @@ fun ScaleWeighInContent(
                     )
                 }
                 if (records.isNotEmpty()) {
-                    IconButton(onClick = { exportLauncher.launch("synapsehealth-scale-30d.json") }) {
+                    IconButton(onClick = { exportLauncher.launch("synapsehealth-scale-history.json") }) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
                             contentDescription = stringResource(R.string.cd_export_scale_json),

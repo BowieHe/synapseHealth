@@ -105,12 +105,27 @@
 
     <string name="record_title">Synced · %1$s</string>
     <string name="record_summary">Workouts %1$d · Sleep %2$d · HR %3$dd</string>
-    <string name="record_detail_range">Range: %1$s to %2$s</string>
+    <string name="record_detail_range">Sync Window: %1$s</string>
+    <string name="sync_mode_incremental">Incremental</string>
+    <string name="sync_mode_backfill">Backfill</string>
     <string name="record_detail_steps">Steps: %1$d days written</string>
     <string name="record_detail_activities">Workouts: %1$d fetched, %2$d written%3$s</string>
     <string name="record_detail_skipped"> · Skipped: %1$s</string>
     <string name="record_detail_wellness">Wellness: %1$d sleep · %2$dd HR · %3$d SpO2 · %4$d weight</string>
     <string name="record_detail_wellness_extra">Metrics: %1$dd RHR · %2$d VO2 Max · %3$dd HRV · %4$dd hydration</string>
+    <string name="record_detail_scale_retried">Body Scale: retried %1$d unsynced measurement(s)</string>
+
+    <string name="setting_backfill_prefix">Backfill last</string>
+    <string name="setting_backfill_suffix">days</string>
+    <string name="settings_section_backup">Local Data Backup</string>
+    <string name="setting_backup_export_title">Export Backup</string>
+    <string name="setting_backup_export_subtitle">Save scale history, daily summaries &amp; sync logs as JSON (excludes keys)</string>
+    <string name="setting_backup_restore_title">Restore Backup</string>
+    <string name="setting_backup_restore_subtitle">Merge backup JSON into local SQLite database</string>
+    <string name="msg_backup_exported">Backup exported successfully.</string>
+    <string name="msg_backup_restored">Restored %1$d scale record(s) and %2$d daily summary record(s).</string>
+    <string name="msg_backup_export_failed">Failed to export backup.</string>
+    <string name="msg_backup_restore_failed">Invalid or unreadable backup file.</string>
 
     <!-- Messages & errors -->
     <string name="msg_key_saved">API key saved.</string>
@@ -139,7 +154,7 @@
     <string name="cd_stop_weigh_in">Stop weigh-in</string>
     <string name="cd_retry_scale_sync">Retry Health Connect sync</string>
     <string name="cd_edit_scale_profile">Edit scale profile</string>
-    <string name="cd_export_scale_json">Export 30-day scale JSON</string>
+    <string name="cd_export_scale_json">Export scale history JSON</string>
     <string name="cd_delete_scale_record">Delete measurement</string>
     <string name="cd_forget_scale">Forget remembered scale</string>
 
@@ -153,11 +168,11 @@
     <string name="scale_scanning_hint">Step onto the scale to wake it up…</string>
     <string name="scale_connected_hint">Connected to %1$s · Step barefoot on scale</string>
     <string name="scale_keep_standing_hint">Weight locked · Keep standing barefoot ~6s for body fat</string>
-    <string name="scale_saved_and_synced">Saved locally (30d) &amp; synced to Health Connect</string>
-    <string name="scale_saved_local_only">Saved locally (30d) · Tap refresh to sync Health Connect</string>
-    <string name="scale_history_title">Last 30 Days</string>
-    <string name="scale_history_empty">No scale measurements recorded in the last 30 days.</string>
-    <string name="scale_msg_exported">30-day scale JSON exported.</string>
+    <string name="scale_saved_and_synced">Saved locally &amp; synced to Health Connect</string>
+    <string name="scale_saved_local_only">Saved locally · Tap refresh to sync Health Connect</string>
+    <string name="scale_history_title">Weigh-In History</string>
+    <string name="scale_history_empty">No scale measurements recorded yet.</string>
+    <string name="scale_msg_exported">Scale history JSON exported.</string>
     <string name="scale_msg_retried">Synced %1$d measurement(s) to Health Connect.</string>
     <string name="scale_error_ble_permission">Bluetooth &amp; Location permissions are required to scan the scale.</string>
     <string name="scale_error_bind_key_required">Xiaomi S400 requires a 32-char Bind Key in Body Scale settings.</string>

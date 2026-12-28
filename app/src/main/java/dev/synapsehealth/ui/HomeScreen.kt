@@ -74,7 +74,7 @@ import androidx.lifecycle.LifecycleOwner
 import dev.synapsehealth.data.healthconnect.HealthConnectBodyMeasurementDestination
 import dev.synapsehealth.data.local.LatestSyncRecord
 import dev.synapsehealth.data.local.RememberedScaleDevice
-import dev.synapsehealth.data.local.ScaleMeasurementLedger
+import dev.synapsehealth.data.local.ScaleMeasurementStore
 import dev.synapsehealth.data.local.ScaleProfileStore
 import dev.synapsehealth.data.local.StoredScaleMeasurement
 import dev.synapsehealth.home.BleScaleEvent
@@ -129,7 +129,7 @@ fun HomeScreen(
     latestRecord: LatestSyncRecord?,
     latestScaleRecord: StoredScaleMeasurement?,
     scaleProfileStore: ScaleProfileStore,
-    scaleLedger: ScaleMeasurementLedger,
+    scaleLedger: ScaleMeasurementStore,
     busy: Boolean,
     hasError: Boolean,
     message: String?,
@@ -140,7 +140,8 @@ fun HomeScreen(
     healthConnectPermissionGranted: Boolean,
     onSettingsClick: () -> Unit,
     onSync: () -> Unit,
-    onOpenScalePage: () -> Unit,
+    onOpenScaleHistory: () -> Unit,
+    onOpenScaleDeviceSettings: () -> Unit,
     onScaleRecordsChanged: (StoredScaleMeasurement?) -> Unit,
     onRequestHealthPermissions: () -> Unit,
     onOpenBindKeySettings: (driverId: String) -> Unit,
@@ -681,7 +682,7 @@ fun HomeScreen(
             isForeground = isForeground,
             healthConnectDestinationId = HealthConnectBodyMeasurementDestination.DESTINATION_ID,
             onWeightClick = {
-                if (activeProfile == null) onOpenScalePage()
+                if (activeProfile == null) onOpenScaleDeviceSettings()
                 else if (ensureBleReady()) {
                     drawerOpen = !drawerOpen
                 }
@@ -820,7 +821,7 @@ fun HomeScreen(
                     ) {
                         DrawerButton(
                             text = "体脂秤历史 / 手动补录",
-                            onClick = onOpenScalePage,
+                            onClick = onOpenScaleHistory,
                             modifier = Modifier.weight(1f),
                         )
                         DrawerButton(

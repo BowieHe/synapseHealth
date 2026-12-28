@@ -105,12 +105,27 @@
 
     <string name="record_title">最近同步 · %1$s</string>
     <string name="record_summary">運動 %1$d 筆 · 睡眠 %2$d 筆 · 心率 %3$d 天</string>
-    <string name="record_detail_range">時間範圍：%1$s 至 %2$s</string>
+    <string name="record_detail_range">同步區間：%1$s</string>
+    <string name="sync_mode_incremental">增量</string>
+    <string name="sync_mode_backfill">回補</string>
     <string name="record_detail_steps">每日步數：寫入 %1$d 天</string>
     <string name="record_detail_activities">運動記錄：讀取 %1$d 筆，寫入 %2$d 筆%3$s</string>
     <string name="record_detail_skipped"> · 略過: %1$s</string>
     <string name="record_detail_wellness">日常健康：睡眠 %1$d 筆 · 心率 %2$d 天 · 血氧 %3$d 筆 · 體重 %4$d 筆</string>
     <string name="record_detail_wellness_extra">擴充指標：靜息心率 %1$d 天 · 最大攝氧量 %2$d 筆 · HRV %3$d 天 · 飲水 %4$d 天</string>
+    <string name="record_detail_scale_retried">體脂秤補傳：寫入 %1$d 筆歷史測量</string>
+
+    <string name="setting_backfill_prefix">手動回補最近</string>
+    <string name="setting_backfill_suffix">天</string>
+    <string name="settings_section_backup">本機資料備份</string>
+    <string name="setting_backup_export_title">匯出備份</string>
+    <string name="setting_backup_export_subtitle">匯出體脂秤歷史、每日健康彙總與同步日誌為 JSON（不含金鑰）</string>
+    <string name="setting_backup_restore_title">還原備份</string>
+    <string name="setting_backup_restore_subtitle">從備份 JSON 合併還原至本機 SQLite 資料庫</string>
+    <string name="msg_backup_exported">本機備份已匯出。</string>
+    <string name="msg_backup_restored">已還原 %1$d 筆體脂秤記錄與 %2$d 天健康彙總。</string>
+    <string name="msg_backup_export_failed">匯出備份失敗。</string>
+    <string name="msg_backup_restore_failed">備份檔案無效或讀取失敗。</string>
 
     <!-- Messages & errors -->
     <string name="msg_key_saved">金鑰已儲存。</string>
@@ -139,7 +154,7 @@
     <string name="cd_stop_weigh_in">停止測量</string>
     <string name="cd_retry_scale_sync">補同步至 Health Connect</string>
     <string name="cd_edit_scale_profile">編輯個人身體資料</string>
-    <string name="cd_export_scale_json">匯出 30 天測量 JSON</string>
+    <string name="cd_export_scale_json">匯出全部測量 JSON</string>
     <string name="cd_delete_scale_record">刪除記錄</string>
     <string name="cd_forget_scale">忘記已記住的體脂秤</string>
 
@@ -153,11 +168,11 @@
     <string name="scale_scanning_hint">請踩亮體脂秤並保持站立…</string>
     <string name="scale_connected_hint">已連線 %1$s · 請赤腳站上體脂秤</string>
     <string name="scale_keep_standing_hint">體重已鎖定 · 請保持赤腳站立約 6 秒測體脂</string>
-    <string name="scale_saved_and_synced">已儲存至本機（30天）並同步至 Health Connect</string>
-    <string name="scale_saved_local_only">已儲存至本機（30天）· 點擊重新整理圖示補同步</string>
-    <string name="scale_history_title">最近 30 天測量</string>
-    <string name="scale_history_empty">最近 30 天尚無體脂秤記錄。</string>
-    <string name="scale_msg_exported">已匯出 30 天測量 JSON。</string>
+    <string name="scale_saved_and_synced">已永久儲存至本機並同步至 Health Connect</string>
+    <string name="scale_saved_local_only">已永久儲存至本機 · 點擊重新整理圖示補同步</string>
+    <string name="scale_history_title">歷史測量記錄</string>
+    <string name="scale_history_empty">尚無體脂秤歷史記錄。</string>
+    <string name="scale_msg_exported">已匯出全部測量 JSON。</string>
     <string name="scale_msg_retried">已補同步 %1$d 筆記錄至 Health Connect。</string>
     <string name="scale_error_ble_permission">需要藍牙與位置權限才能掃描體脂秤廣播。</string>
     <string name="scale_error_bind_key_required">小米 S400 需在體脂秤設定中填寫 32 位 Bind Key。</string>

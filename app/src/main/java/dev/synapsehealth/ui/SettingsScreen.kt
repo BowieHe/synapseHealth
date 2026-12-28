@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,7 +56,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.synapsehealth.R
-import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -71,12 +71,10 @@ private fun serviceStatusColor(status: ServiceStatus): Color = when (status) {
 @Composable
 internal fun SettingsContent(
     modifier: Modifier = Modifier,
-    dateStart: LocalDate,
-    dateEnd: LocalDate,
+    backfillDays: Int,
     busy: Boolean,
-    onSync: () -> Unit,
-    onEditRange: () -> Unit,
-    onSelectRangeDays: (Int) -> Unit,
+    onBackfillSync: () -> Unit,
+    onSelectBackfillDays: (Int) -> Unit,
     dailyEnabled: Boolean,
     onDailyEnabledChange: (Boolean) -> Unit,
     syncTimes: List<LocalTime>,
@@ -91,6 +89,10 @@ internal fun SettingsContent(
     onHealthConnectClick: () -> Unit,
     rememberedScaleName: String?,
     onOpenScaleDevice: () -> Unit,
+    onExportBackup: () -> Unit,
+    onRestoreBackup: () -> Unit,
+    backupStatusMessage: String?,
+    backupStatusIsError: Boolean,
     languageLabel: String,
     onLanguageClick: () -> Unit,
 ) {
@@ -102,7 +104,6 @@ internal fun SettingsContent(
     )
     val timeEditable = dailyEnabled && !busy
     var rangeMenuExpanded by remember { mutableStateOf(false) }
-    val rangeDays = (java.time.temporal.ChronoUnit.DAYS.between(dateStart, dateEnd) + 1).toInt()
 
     Column(
         modifier = modifier
@@ -117,7 +118,7 @@ internal fun SettingsContent(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("手动同步最近", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.setting_backfill_prefix), fontWeight = FontWeight.SemiBold)
                 ExposedDropdownMenuBox(
                     expanded = rangeMenuExpanded,
                     onExpandedChange = { if (!busy) rangeMenuExpanded = it },
@@ -128,7 +129,7 @@ internal fun SettingsContent(
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                         modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable),
                     ) {
-                        Text("$rangeDays", color = Color(HomeDesignTokens.SIGNAL), fontFamily = FontFamily.Monospace)
+                        Text("$backfillDays", color = Color(HomeDesignTokens.SIGNAL), fontFamily = FontFamily.Monospace)
                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = rangeMenuExpanded)
                     }
                     ExposedDropdownMenu(
@@ -138,17 +139,17 @@ internal fun SettingsContent(
                     ) {
                         listOf(7, 15, 30).forEach { days ->
                             DropdownMenuItem(
-                                text = { Text("$days 天") },
-                                onClick = { rangeMenuExpanded = false; onSelectRangeDays(days) },
+                                text = { Text("$days ${stringResource(R.string.setting_backfill_suffix)}") },
+                                onClick = { rangeMenuExpanded = false; onSelectBackfillDays(days) },
                             )
                         }
                     }
                 }
-                Text("天", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.setting_backfill_suffix), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
                 IconButton(
                     enabled = !busy,
-                    onClick = onSync,
+                    onClick = onBackfillSync,
                     modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
@@ -391,6 +392,56 @@ internal fun SettingsContent(
                     }
                 },
             )
+        }
+
+        SettingsGroup(title = stringResource(R.string.settings_section_backup)) {
+            ListItem(
+                modifier = Modifier.clickable(enabled = !busy, onClick = onExportBackup),
+                colors = listItemColors,
+                headlineContent = {
+                    Text(stringResource(R.string.setting_backup_export_title), fontWeight = FontWeight.SemiBold)
+                },
+                supportingContent = {
+                    Text(stringResource(R.string.setting_backup_export_subtitle), fontSize = 12.sp)
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = stringResource(R.string.setting_backup_export_title),
+                        tint = Color(HomeDesignTokens.INK),
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+            )
+            HorizontalDivider(color = Color(HomeDesignTokens.HAIRLINE))
+            ListItem(
+                modifier = Modifier.clickable(enabled = !busy, onClick = onRestoreBackup),
+                colors = listItemColors,
+                headlineContent = {
+                    Text(stringResource(R.string.setting_backup_restore_title), fontWeight = FontWeight.SemiBold)
+                },
+                supportingContent = {
+                    Text(stringResource(R.string.setting_backup_restore_subtitle), fontSize = 12.sp)
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.setting_backup_restore_title),
+                        tint = Color(HomeDesignTokens.INK),
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+            )
+            backupStatusMessage?.let { statusText ->
+                HorizontalDivider(color = Color(HomeDesignTokens.HAIRLINE))
+                Text(
+                    text = statusText,
+                    color = if (backupStatusIsError) Color(HomeDesignTokens.SIGNAL) else Color(HomeDesignTokens.GRAPHITE),
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
         }
 
         SettingsGroup {

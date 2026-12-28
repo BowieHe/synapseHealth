@@ -29,6 +29,8 @@ data class ActivitySyncSummary(
     val fetched: Int,
     val written: Int,
     val skippedTypes: Set<String>,
+    val actualStart: LocalDate,
+    val actualEnd: LocalDate,
 )
 
 class ActivitySyncCoordinator(
@@ -38,10 +40,20 @@ class ActivitySyncCoordinator(
     private val progress: ActivitySyncProgress,
     private val pace: suspend () -> Unit = {},
 ) {
-    suspend fun sync(start: LocalDate, endInclusive: LocalDate): ActivitySyncSummary {
+    suspend fun sync(
+        start: LocalDate,
+        endInclusive: LocalDate,
+        ignoreCursor: Boolean = false,
+        bypassFingerprints: Boolean = false,
+    ): ActivitySyncSummary {
         require(!endInclusive.isBefore(start))
-        var next = progress.readNextDay()?.coerceAtLeast(start) ?: start
-        next = next.coerceAtMost(endInclusive.minusDays(1).coerceAtLeast(start))
+        var next = if (ignoreCursor) {
+            start
+        } else {
+            val saved = progress.readNextDay()?.coerceAtLeast(start) ?: start
+            saved.coerceAtMost(endInclusive.minusDays(1).coerceAtLeast(start))
+        }
+        val actualStart = next
         var fetched = 0
         var written = 0
         val skippedTypes = linkedSetOf<String>()
@@ -57,7 +69,7 @@ class ActivitySyncCoordinator(
                 for (item in page) {
                     if (ActivityRecordMapper.mapExerciseType(item.typeKey) != null) {
                         val fp = fingerprint(item)
-                        if (syncedFingerprints[item.id] != fp) {
+                        if (bypassFingerprints || syncedFingerprints[item.id] != fp) {
                             toSync.add(item to fp)
                         }
                     } else {
@@ -83,7 +95,13 @@ class ActivitySyncCoordinator(
             progress.saveNextDay(next)
             if (!next.isAfter(endInclusive)) pace()
         }
-        return ActivitySyncSummary(fetched = fetched, written = written, skippedTypes = skippedTypes)
+        return ActivitySyncSummary(
+            fetched = fetched,
+            written = written,
+            skippedTypes = skippedTypes,
+            actualStart = actualStart,
+            actualEnd = endInclusive,
+        )
     }
 
     private fun fingerprint(activity: GarminActivity): String =

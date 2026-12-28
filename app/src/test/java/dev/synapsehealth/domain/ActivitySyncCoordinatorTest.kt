@@ -76,8 +76,28 @@ class ActivitySyncCoordinatorTest {
         val secondSummary = coordinator.sync(LocalDate.parse("2026-03-08"), LocalDate.parse("2026-03-10"))
         assertEquals(2, secondSummary.fetched)
         assertEquals(0, secondSummary.written)
+        assertEquals(LocalDate.parse("2026-03-09"), secondSummary.actualStart)
+        assertEquals(LocalDate.parse("2026-03-10"), secondSummary.actualEnd)
         assertEquals(emptyList<Long>(), fetchedDetails)
         assertEquals(emptyList<Long>(), written)
+
+        val backfill = coordinator.sync(
+            LocalDate.parse("2026-03-08"),
+            LocalDate.parse("2026-03-10"),
+            ignoreCursor = true,
+            bypassFingerprints = true,
+        )
+        assertEquals(LocalDate.parse("2026-03-08"), backfill.actualStart)
+        assertEquals(LocalDate.parse("2026-03-10"), backfill.actualEnd)
+        assertEquals(2, backfill.written)
+        assertEquals(listOf(1L, 2L), fetchedDetails)
+
+        fetchedDetails.clear()
+        val nextDay = coordinator.sync(LocalDate.parse("2026-03-08"), LocalDate.parse("2026-03-11"))
+        assertEquals(LocalDate.parse("2026-03-10"), nextDay.actualStart)
+        assertEquals(LocalDate.parse("2026-03-11"), nextDay.actualEnd)
+        assertEquals(0, nextDay.written)
+        assertEquals(emptyList<Long>(), fetchedDetails)
     }
 
     private fun activity(id: Long, typeKey: String) = GarminActivity(

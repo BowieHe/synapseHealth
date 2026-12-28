@@ -9,6 +9,7 @@ import dev.synapsehealth.data.garmin.GarminSleepSummary
 import dev.synapsehealth.data.garmin.GarminVo2MaxEntry
 import dev.synapsehealth.data.garmin.GarminWeightEntry
 import dev.synapsehealth.data.healthconnect.WellnessRecordMapper
+import dev.synapsehealth.data.local.GarminDailySummary
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -59,6 +60,8 @@ data class WellnessSyncSummary(
     val vo2MaxEntries: Int = 0,
     val hrvDays: Int = 0,
     val hydrationDays: Int = 0,
+    val actualStart: LocalDate = LocalDate.EPOCH,
+    val actualEnd: LocalDate = LocalDate.EPOCH,
 )
 
 class WellnessSyncCoordinator(
@@ -73,10 +76,21 @@ class WellnessSyncCoordinator(
     private val hydrationSource: HydrationRangeSource = HydrationRangeSource { _, _ -> emptyList() },
     private val pace: suspend () -> Unit = {},
 ) {
-    suspend fun sync(start: LocalDate, endInclusive: LocalDate, zone: ZoneId): WellnessSyncSummary {
+    suspend fun sync(
+        start: LocalDate,
+        endInclusive: LocalDate,
+        zone: ZoneId,
+        ignoreCursor: Boolean = false,
+        onDailySummary: (GarminDailySummary) -> Unit = {},
+    ): WellnessSyncSummary {
         require(!endInclusive.isBefore(start))
-        var next = progress.readNextDay()?.coerceAtLeast(start) ?: start
-        next = next.coerceAtMost(endInclusive.minusDays(1).coerceAtLeast(start))
+        val next = if (ignoreCursor) {
+            start
+        } else {
+            val saved = progress.readNextDay()?.coerceAtLeast(start) ?: start
+            saved.coerceAtMost(endInclusive.minusDays(1).coerceAtLeast(start))
+        }
+        val actualStart = next
 
         var sleepSessions = 0
         var heartRateDays = 0
@@ -86,13 +100,28 @@ class WellnessSyncCoordinator(
         var vo2MaxEntries = 0
         var hrvDays = 0
         var hydrationDays = 0
+        val updatedAtMs = System.currentTimeMillis()
 
         val rangeVersion = progress.reserveVersion()
-        val sleepRecords = sleepSource.fetch(next, endInclusive)
-            .flatMap { WellnessRecordMapper.sleepToRecords(it, rangeVersion, zone) }
+        val fetchedSleeps = sleepSource.fetch(next, endInclusive)
+        val sleepRecords = fetchedSleeps.flatMap { WellnessRecordMapper.sleepToRecords(it, rangeVersion, zone) }
         if (sleepRecords.isNotEmpty()) {
             sink.write(sleepRecords)
             sleepSessions += sleepRecords.size
+        }
+        fetchedSleeps.forEach { sleep ->
+            onDailySummary(
+                GarminDailySummary(
+                    calendarDate = sleep.calendarDate,
+                    sleepStartEpochMs = sleep.start.toEpochMilli(),
+                    sleepEndEpochMs = sleep.end.toEpochMilli(),
+                    sleepDeepSec = sleep.deepSeconds,
+                    sleepLightSec = sleep.lightSeconds,
+                    sleepRemSec = sleep.remSeconds,
+                    sleepAwakeSec = sleep.awakeSeconds,
+                    updatedAtEpochMs = updatedAtMs,
+                ),
+            )
         }
         pace()
 
@@ -102,26 +131,67 @@ class WellnessSyncCoordinator(
             sink.write(weightRecords)
             weightEntries += weights.size
         }
+        weights.sortedBy { it.time }.forEach { entry ->
+            val date = entry.time.atZone(entry.zoneOffset ?: zone).toLocalDate()
+            onDailySummary(
+                GarminDailySummary(
+                    calendarDate = date,
+                    weightGrams = entry.weightGrams,
+                    bodyFatPercent = entry.bodyFatPercent,
+                    updatedAtEpochMs = updatedAtMs,
+                ),
+            )
+        }
         pace()
 
-        val vo2Records = WellnessRecordMapper.vo2MaxToRecords(vo2MaxSource.fetch(next, endInclusive), rangeVersion, zone)
+        val fetchedVo2 = vo2MaxSource.fetch(next, endInclusive)
+        val vo2Records = WellnessRecordMapper.vo2MaxToRecords(fetchedVo2, rangeVersion, zone)
         if (vo2Records.isNotEmpty()) {
             sink.write(vo2Records)
             vo2MaxEntries += vo2Records.size
         }
+        fetchedVo2.forEach { entry ->
+            onDailySummary(
+                GarminDailySummary(
+                    calendarDate = entry.calendarDate,
+                    vo2Max = entry.vo2Max,
+                    updatedAtEpochMs = updatedAtMs,
+                ),
+            )
+        }
         pace()
 
-        val hrvRecords = WellnessRecordMapper.hrvToRecords(hrvSource.fetch(next, endInclusive), rangeVersion, zone)
+        val fetchedHrv = hrvSource.fetch(next, endInclusive)
+        val hrvRecords = WellnessRecordMapper.hrvToRecords(fetchedHrv, rangeVersion, zone)
         if (hrvRecords.isNotEmpty()) {
             sink.write(hrvRecords)
             hrvDays += hrvRecords.size
         }
+        fetchedHrv.forEach { entry ->
+            onDailySummary(
+                GarminDailySummary(
+                    calendarDate = entry.calendarDate,
+                    hrvLastNightAvgMs = entry.lastNightAvgMs,
+                    updatedAtEpochMs = updatedAtMs,
+                ),
+            )
+        }
         pace()
 
-        val hydrationRecords = WellnessRecordMapper.hydrationToRecords(hydrationSource.fetch(next, endInclusive), rangeVersion, zone)
+        val fetchedHydration = hydrationSource.fetch(next, endInclusive)
+        val hydrationRecords = WellnessRecordMapper.hydrationToRecords(fetchedHydration, rangeVersion, zone)
         if (hydrationRecords.isNotEmpty()) {
             sink.write(hydrationRecords)
             hydrationDays += hydrationRecords.size
+        }
+        fetchedHydration.forEach { entry ->
+            onDailySummary(
+                GarminDailySummary(
+                    calendarDate = entry.calendarDate,
+                    hydrationMl = entry.valueInMl,
+                    updatedAtEpochMs = updatedAtMs,
+                ),
+            )
         }
 
         var day = next
@@ -138,6 +208,15 @@ class WellnessSyncCoordinator(
                 WellnessRecordMapper.restingHeartRateToRecord(dailyHr, dayVersion, zone)?.let { rhr ->
                     dayRecords.add(rhr)
                     restingHrDays++
+                }
+                dailyHr.restingHeartRate?.let { rhrBpm ->
+                    onDailySummary(
+                        GarminDailySummary(
+                            calendarDate = dailyHr.calendarDate,
+                            restingHrBpm = rhrBpm,
+                            updatedAtEpochMs = System.currentTimeMillis(),
+                        ),
+                    )
                 }
             }
             pace()
@@ -166,6 +245,8 @@ class WellnessSyncCoordinator(
             vo2MaxEntries = vo2MaxEntries,
             hrvDays = hrvDays,
             hydrationDays = hydrationDays,
+            actualStart = actualStart,
+            actualEnd = endInclusive,
         )
     }
 }

@@ -19,7 +19,11 @@ interface StepsSyncProgress {
     fun reserveVersion(): Long
 }
 
-data class StepsSyncSummary(val daysWritten: Int)
+data class StepsSyncSummary(
+    val daysWritten: Int,
+    val actualStart: LocalDate,
+    val actualEnd: LocalDate,
+)
 
 class StepsSyncCoordinator(
     private val source: StepsSource,
@@ -28,16 +32,29 @@ class StepsSyncCoordinator(
     private val now: () -> Instant = Instant::now,
     private val pace: suspend () -> Unit = {},
 ) {
-    suspend fun sync(start: LocalDate, endInclusive: LocalDate, zone: ZoneId, asOf: Instant? = null): StepsSyncSummary {
+    suspend fun sync(
+        start: LocalDate,
+        endInclusive: LocalDate,
+        zone: ZoneId,
+        asOf: Instant? = null,
+        ignoreCursor: Boolean = false,
+        onDailySteps: (GarminDailySteps) -> Unit = {},
+    ): StepsSyncSummary {
         require(!endInclusive.isBefore(start))
-        var next = progress.readNextDay()?.coerceAtLeast(start) ?: start
-        next = next.coerceAtMost(endInclusive.minusDays(2).coerceAtLeast(start))
+        var next = if (ignoreCursor) {
+            start
+        } else {
+            val saved = progress.readNextDay()?.coerceAtLeast(start) ?: start
+            saved.coerceAtMost(endInclusive.minusDays(2).coerceAtLeast(start))
+        }
+        val actualStart = next
         var daysWritten = 0
 
         while (!next.isAfter(endInclusive)) {
             val end = next.plusDays(27).coerceAtMost(endInclusive)
             val records = source.fetch(next, end)
             require(records.all { !it.date.isBefore(next) && !it.date.isAfter(end) })
+            records.forEach(onDailySteps)
             val fetchedAt = asOf ?: now()
             val mapped = records.mapNotNull { GarminHealthMapper.steps(it.date, zone, it.count, fetchedAt) }
             val version = progress.reserveVersion()
@@ -47,6 +64,10 @@ class StepsSyncCoordinator(
             progress.saveNextDay(next)
             if (!next.isAfter(endInclusive)) pace()
         }
-        return StepsSyncSummary(daysWritten)
+        return StepsSyncSummary(
+            daysWritten = daysWritten,
+            actualStart = actualStart,
+            actualEnd = endInclusive,
+        )
     }
 }

@@ -80,6 +80,31 @@ class StepsSyncCoordinatorTest {
         assertEquals(Instant.parse("2026-03-08T11:00:00Z"), written!!.endTime)
     }
 
+    @Test
+    fun `reports actual incremental range supports ignoreCursor backfill and emits fetched daily steps`() = runBlocking {
+        val state = FakeProgress()
+        val captured = mutableListOf<GarminDailySteps>()
+        val source = StepsSource { start, end ->
+            listOf(GarminDailySteps(start, 4500L), GarminDailySteps(end, 8200L))
+        }
+        val coordinator = StepsSyncCoordinator(source, StepsSink { _, _ -> }, state)
+        val start = LocalDate.parse("2026-01-01")
+        val end = LocalDate.parse("2026-01-10")
+
+        val first = coordinator.sync(start, end, ZoneId.of("UTC"), onDailySteps = { captured.add(it) })
+        assertEquals(start, first.actualStart)
+        assertEquals(end, first.actualEnd)
+        assertTrue(captured.any { it.date == start && it.count == 4500L })
+
+        val incremental = coordinator.sync(start, end, ZoneId.of("UTC"))
+        assertEquals(LocalDate.parse("2026-01-08"), incremental.actualStart)
+        assertEquals(end, incremental.actualEnd)
+
+        val backfill = coordinator.sync(start, end, ZoneId.of("UTC"), ignoreCursor = true)
+        assertEquals(start, backfill.actualStart)
+        assertEquals(end, backfill.actualEnd)
+    }
+
     private class FakeProgress : StepsSyncProgress {
         var nextDay: LocalDate? = null
         val versions = mutableListOf<Long>()

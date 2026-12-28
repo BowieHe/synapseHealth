@@ -8,7 +8,11 @@ import androidx.health.connect.client.records.Vo2MaxRecord
 import dev.synapsehealth.data.garmin.GarminDailyHeartRate
 import dev.synapsehealth.data.garmin.GarminHrvEntry
 import dev.synapsehealth.data.garmin.GarminHydrationEntry
+import dev.synapsehealth.data.garmin.GarminSleepSummary
 import dev.synapsehealth.data.garmin.GarminVo2MaxEntry
+import dev.synapsehealth.data.garmin.GarminWeightEntry
+import dev.synapsehealth.data.local.GarminDailySummary
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -84,5 +88,81 @@ class WellnessSyncCoordinatorTest {
         assertEquals(0, summary.vo2MaxEntries)
         assertEquals(0, summary.hrvDays)
         assertEquals(0, summary.hydrationDays)
+    }
+
+    @Test
+    fun `tracks actual incremental window supports ignoreCursor and emits daily summaries`() = runBlocking {
+        val progress = FakeProgress()
+        val summaries = linkedMapOf<LocalDate, GarminDailySummary>()
+        val sleepStart = Instant.parse("2026-03-09T15:00:00Z")
+        val sleepEnd = Instant.parse("2026-03-09T23:00:00Z")
+        val day = LocalDate.parse("2026-03-10")
+        val coordinator = WellnessSyncCoordinator(
+            sleepSource = { _, _ ->
+                listOf(
+                    GarminSleepSummary(
+                        calendarDate = day,
+                        start = sleepStart,
+                        end = sleepEnd,
+                        localStart = sleepStart.plusSeconds(8 * 3600L),
+                        deepSeconds = 5400,
+                        lightSeconds = 14400,
+                        remSeconds = 4800,
+                        awakeSeconds = 900,
+                        naps = emptyList(),
+                    ),
+                )
+            },
+            heartRateSource = { d ->
+                if (d == day) GarminDailyHeartRate(d, emptyList(), ZoneOffset.ofHours(8), restingHeartRate = 52L) else null
+            },
+            spo2Source = { null },
+            weightSource = { _, _ ->
+                listOf(
+                    GarminWeightEntry(
+                        time = Instant.parse("2026-03-10T01:00:00Z"),
+                        weightGrams = 70_200.0,
+                        bodyFatPercent = 18.6,
+                        zoneOffset = ZoneOffset.ofHours(8),
+                    ),
+                )
+            },
+            vo2MaxSource = { _, _ -> listOf(GarminVo2MaxEntry(day, 50.2, "RUNNING")) },
+            hrvSource = { _, _ -> listOf(GarminHrvEntry(day, 66.0)) },
+            hydrationSource = { _, _ -> listOf(GarminHydrationEntry(day, 2100.0)) },
+            sink = {},
+            progress = progress,
+        )
+
+        val start = LocalDate.parse("2026-03-01")
+        val first = coordinator.sync(
+            start,
+            day,
+            ZoneId.of("Asia/Shanghai"),
+            onDailySummary = { item ->
+                val prev = summaries[item.calendarDate]
+                summaries[item.calendarDate] = prev?.mergeWith(item) ?: item
+            },
+        )
+        assertEquals(start, first.actualStart)
+        assertEquals(day, first.actualEnd)
+
+        val captured = summaries[day]!!
+        assertEquals(sleepStart.toEpochMilli(), captured.sleepStartEpochMs)
+        assertEquals(5400, captured.sleepDeepSec)
+        assertEquals(52L, captured.restingHrBpm)
+        assertEquals(50.2, captured.vo2Max!!, 0.01)
+        assertEquals(66.0, captured.hrvLastNightAvgMs!!, 0.01)
+        assertEquals(2100.0, captured.hydrationMl!!, 0.01)
+        assertEquals(70_200.0, captured.weightGrams!!, 0.01)
+        assertEquals(18.6, captured.bodyFatPercent!!, 0.01)
+
+        val incremental = coordinator.sync(start, day, ZoneId.of("Asia/Shanghai"))
+        assertEquals(LocalDate.parse("2026-03-09"), incremental.actualStart)
+        assertEquals(day, incremental.actualEnd)
+
+        val backfill = coordinator.sync(start, day, ZoneId.of("Asia/Shanghai"), ignoreCursor = true)
+        assertEquals(start, backfill.actualStart)
+        assertEquals(day, backfill.actualEnd)
     }
 }

@@ -9,20 +9,26 @@ import dev.synapsehealth.data.garmin.PersonalApiService
 import dev.synapsehealth.data.healthconnect.ActivityWriter
 import dev.synapsehealth.data.healthconnect.GarminActivityDetail
 import dev.synapsehealth.data.healthconnect.HealthConnectActivityGateway
+import dev.synapsehealth.data.healthconnect.HealthConnectBodyMeasurementDestination
 import dev.synapsehealth.data.healthconnect.HealthConnectStepsGateway
 import dev.synapsehealth.data.healthconnect.HealthConnectWellnessGateway
 import dev.synapsehealth.data.healthconnect.StepsWriter
 import dev.synapsehealth.data.healthconnect.WellnessWriter
-import dev.synapsehealth.data.local.ActivitySyncState
 import dev.synapsehealth.data.local.AppLanguageStore
-import dev.synapsehealth.data.local.LatestSyncRecord
-import dev.synapsehealth.data.local.StepsSyncState
-import dev.synapsehealth.data.local.WellnessSyncState
+import dev.synapsehealth.data.local.GarminDailySummary
+import dev.synapsehealth.data.local.ScaleMeasurementLedger
+import dev.synapsehealth.data.local.SqliteGarminSummaryStore
+import dev.synapsehealth.data.local.SqliteScaleMeasurementStore
+import dev.synapsehealth.data.local.SqliteSyncStateStore
+import dev.synapsehealth.data.local.SyncRunRecord
+import dev.synapsehealth.data.local.SyncTrigger
+import dev.synapsehealth.data.local.SynapseHealthDatabase
+import dev.synapsehealth.data.local.resolveBackfillRange
+import dev.synapsehealth.data.local.resolveIncrementalOuterRange
 import dev.synapsehealth.security.PersonalApiKeyStore
+import java.io.File
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -34,7 +40,11 @@ data class SyncProgressUpdate(val phase: String, val fraction: Float)
 class StepsSyncRunner(context: Context) {
     private val context = AppLanguageStore.wrapContext(context.applicationContext)
 
-    suspend fun sync(onProgress: (SyncProgressUpdate) -> Unit = {}) = syncLock.withLock {
+    suspend fun sync(
+        trigger: SyncTrigger = SyncTrigger.MANUAL,
+        backfillDays: Int? = null,
+        onProgress: (SyncProgressUpdate) -> Unit = {},
+    ): SyncRunRecord = syncLock.withLock {
         withContext(Dispatchers.IO) {
             check(HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE) {
                 "Health Connect is unavailable"
@@ -51,22 +61,45 @@ class StepsSyncRunner(context: Context) {
             onProgress(SyncProgressUpdate(context.getString(R.string.progress_auth), 0.1f))
             val api = PersonalApiService()
             val token = api.obtainAccessToken(key)
-            val stepsState = StepsSyncState(context)
-            val activityState = ActivitySyncState(context)
-            val wellnessState = WellnessSyncState(context)
+
+            val db = SynapseHealthDatabase.getInstance(context)
+            val syncStateStore = SqliteSyncStateStore(db, context)
+            val summaryStore = SqliteGarminSummaryStore(db)
+            val scaleStore = SqliteScaleMeasurementStore(db, File(context.filesDir, ScaleMeasurementLedger.FILE_NAME))
+
             val zone = ZoneId.systemDefault()
             val today = LocalDate.now(zone)
-            val (start, end) = activityState.readDateRange(today)
-            val timeText = DateTimeFormatter.ofPattern("HH:mm").format(LocalTime.now(zone))
+            val isBackfill = trigger == SyncTrigger.BACKFILL && backfillDays != null
+            val (start, end) = if (isBackfill) {
+                resolveBackfillRange(backfillDays!!, today)
+            } else {
+                resolveIncrementalOuterRange(today)
+            }
 
             onProgress(SyncProgressUpdate(context.getString(R.string.progress_steps), 0.25f))
             val stepsCoordinator = StepsSyncCoordinator(
                 StepsSource { s, e -> api.dailySteps(token, s, e) },
                 StepsSink { records, version -> StepsWriter(stepsGateway).write(records, version, zone) },
-                stepsState,
+                syncStateStore.stepsProgress(),
                 pace = { delay(350L) },
             )
-            val stepsSummary = stepsCoordinator.sync(start, end, zone)
+            val stepsSummary = stepsCoordinator.sync(
+                start = start,
+                endInclusive = end,
+                zone = zone,
+                ignoreCursor = isBackfill,
+                onDailySteps = { item ->
+                    item.count?.let { count ->
+                        summaryStore.upsert(
+                            GarminDailySummary(
+                                calendarDate = item.date,
+                                steps = count,
+                                updatedAtEpochMs = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                },
+            )
 
             onProgress(SyncProgressUpdate(context.getString(R.string.progress_activities), 0.55f))
             val activityWriter = ActivityWriter(activityGateway)
@@ -80,15 +113,15 @@ class StepsSyncRunner(context: Context) {
                     }
                 },
                 ActivitySink { items, version -> activityWriter.write(items, version) },
-                activityState,
+                syncStateStore.activityProgress(),
                 pace = { delay(350L) },
             )
-            val activitySummary = activityCoordinator.sync(start, end)
-            val skippedNote = if (activitySummary.skippedTypes.isEmpty()) {
-                ""
-            } else {
-                context.getString(R.string.record_detail_skipped, activitySummary.skippedTypes.joinToString())
-            }
+            val activitySummary = activityCoordinator.sync(
+                start = start,
+                endInclusive = end,
+                ignoreCursor = isBackfill,
+                bypassFingerprints = isBackfill,
+            )
 
             onProgress(SyncProgressUpdate(context.getString(R.string.progress_wellness), 0.85f))
             val wellnessWriter = WellnessWriter(wellnessGateway)
@@ -101,48 +134,52 @@ class StepsSyncRunner(context: Context) {
                 hrvSource = { s, e -> api.hrvRange(token, s, e) },
                 hydrationSource = { s, e -> api.hydrationRange(token, s, e) },
                 sink = { records -> wellnessWriter.write(records) },
-                progress = wellnessState,
+                progress = syncStateStore.wellnessProgress(),
                 pace = { delay(350L) },
             )
-            val wellnessSummary = wellnessCoordinator.sync(start, end, zone)
-            activityState.saveLatestRecord(
-                LatestSyncRecord(
-                    title = context.getString(R.string.record_title, timeText),
-                    summary = context.getString(
-                        R.string.record_summary,
-                        activitySummary.written,
-                        wellnessSummary.sleepSessions,
-                        wellnessSummary.heartRateDays,
-                    ),
-                    details = listOf(
-                        context.getString(R.string.record_detail_range, start.toString(), end.toString()),
-                        context.getString(R.string.record_detail_steps, stepsSummary.daysWritten),
-                        context.getString(
-                            R.string.record_detail_activities,
-                            activitySummary.fetched,
-                            activitySummary.written,
-                            skippedNote,
-                        ),
-                        context.getString(
-                            R.string.record_detail_wellness,
-                            wellnessSummary.sleepSessions,
-                            wellnessSummary.heartRateDays,
-                            wellnessSummary.spo2Readings,
-                            wellnessSummary.weightEntries,
-                        ),
-                        context.getString(
-                            R.string.record_detail_wellness_extra,
-                            wellnessSummary.restingHrDays,
-                            wellnessSummary.vo2MaxEntries,
-                            wellnessSummary.hrvDays,
-                            wellnessSummary.hydrationDays,
-                        ),
-                    ),
-                ),
+            val wellnessSummary = wellnessCoordinator.sync(
+                start = start,
+                endInclusive = end,
+                zone = zone,
+                ignoreCursor = isBackfill,
+                onDailySummary = { summaryStore.upsert(it) },
             )
 
-            stepsState.markSuccess()
+            val scaleRetried = runCatching {
+                val scaleDestination = HealthConnectBodyMeasurementDestination(client)
+                if (scaleDestination.hasWritePermissions()) {
+                    ScaleWeighInCoordinator(scaleStore, scaleDestination)
+                        .retryUnsynced(syncStateStore.reserveVersion())
+                } else {
+                    0
+                }
+            }.getOrDefault(0)
+
+            val finishedAtMs = System.currentTimeMillis()
+            val actualStart = minOf(activitySummary.actualStart, wellnessSummary.actualStart)
+            val runRecord = SyncRunRecord(
+                finishedAtEpochMs = finishedAtMs,
+                triggerType = trigger,
+                actualStartDate = actualStart,
+                actualEndDate = end,
+                stepsDays = stepsSummary.daysWritten,
+                activitiesFetched = activitySummary.fetched,
+                activitiesWritten = activitySummary.written,
+                skippedTypes = activitySummary.skippedTypes,
+                sleepSessions = wellnessSummary.sleepSessions,
+                heartRateDays = wellnessSummary.heartRateDays,
+                spo2Readings = wellnessSummary.spo2Readings,
+                weightEntries = wellnessSummary.weightEntries,
+                restingHrDays = wellnessSummary.restingHrDays,
+                vo2MaxEntries = wellnessSummary.vo2MaxEntries,
+                hrvDays = wellnessSummary.hrvDays,
+                hydrationDays = wellnessSummary.hydrationDays,
+                scaleRetried = scaleRetried,
+            )
+            syncStateStore.saveSyncRun(runRecord)
+            syncStateStore.markSuccess(finishedAtMs)
             onProgress(SyncProgressUpdate(context.getString(R.string.progress_done), 1.0f))
+            runRecord
         }
     }
 

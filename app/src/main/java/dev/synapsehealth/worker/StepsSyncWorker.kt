@@ -9,7 +9,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.synapsehealth.data.garmin.PersonalApiException
-import dev.synapsehealth.data.local.StepsSyncState
+import dev.synapsehealth.data.local.SqliteSyncStateStore
+import dev.synapsehealth.data.local.SyncTrigger
+import dev.synapsehealth.data.local.SynapseHealthDatabase
 import dev.synapsehealth.domain.StepsSyncRunner
 import java.io.IOException
 import java.time.Duration
@@ -60,12 +62,16 @@ internal fun shouldSkipBackgroundSync(
 
 class StepsSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        val lastSuccess = StepsSyncState(applicationContext).lastSuccess()
+        val syncStateStore = SqliteSyncStateStore(
+            SynapseHealthDatabase.getInstance(applicationContext),
+            applicationContext,
+        )
+        val lastSuccess = syncStateStore.readLastSuccess()
         val result = if (shouldSkipBackgroundSync(lastSuccess, System.currentTimeMillis())) {
             Result.success()
         } else {
             try {
-                StepsSyncRunner(applicationContext).sync()
+                StepsSyncRunner(applicationContext).sync(trigger = SyncTrigger.AUTO)
                 Result.success()
             } catch (error: PersonalApiException) {
                 if (isRetryableGarminStatus(error.statusCode)) Result.retry() else Result.failure()

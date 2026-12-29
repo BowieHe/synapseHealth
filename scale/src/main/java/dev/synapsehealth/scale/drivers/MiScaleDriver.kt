@@ -29,6 +29,7 @@ class MiScaleDriver : BroadcastScaleDriver {
     private var lastPayloadHex: String? = null
     private var lockedWeightKg: Double? = null
     private var lockedAtMs: Long? = null
+    private var steppedOffAtMs: Long? = null
 
     override fun matches(packet: ScaleScanPacket): Boolean {
         val name = packet.deviceName.trim().uppercase()
@@ -44,6 +45,7 @@ class MiScaleDriver : BroadcastScaleDriver {
         lastPayloadHex = null
         lockedWeightKg = null
         lockedAtMs = null
+        steppedOffAtMs = null
     }
 
     override fun onAdvertisement(
@@ -67,8 +69,14 @@ class MiScaleDriver : BroadcastScaleDriver {
     override fun onTimeout(nowMs: Long): List<ScaleSessionEvent> {
         if (published) return emptyList()
         val weight = lockedWeightKg ?: return emptyList()
-        val lockTime = lockedAtMs ?: return emptyList()
-        if (nowMs - lockTime < IMPEDANCE_WAIT_MS) return emptyList()
+        val steppedOffAt = steppedOffAtMs
+        if (steppedOffAt != null) {
+            // Allow a grace window to step back on and complete body-fat measurement first.
+            if (nowMs - steppedOffAt < STEP_OFF_REWEIGH_TIMEOUT_MS) return emptyList()
+        } else {
+            val lockTime = lockedAtMs ?: return emptyList()
+            if (nowMs - lockTime < IMPEDANCE_WAIT_MS) return emptyList()
+        }
         published = true
         return listOf(ScaleSessionEvent.Completed(ScaleReading(weightKg = weight)))
     }
@@ -104,9 +112,10 @@ class MiScaleDriver : BroadcastScaleDriver {
         val ctrl1 = u8(data[1])
         val removed = (ctrl1 and 0x80) != 0
         if (removed) {
-            val weight = lockedWeightKg ?: return emptyList()
-            published = true
-            return listOf(ScaleSessionEvent.Completed(ScaleReading(weightKg = weight)))
+            if (lockedWeightKg == null) return emptyList()
+            if (steppedOffAtMs == null) steppedOffAtMs = nowMs
+            lastPayloadHex = null
+            return listOf(ScaleSessionEvent.MeasuringWeight(0.0))
         }
 
         val isLbs = (ctrl0 and 0x01) != 0
@@ -128,9 +137,11 @@ class MiScaleDriver : BroadcastScaleDriver {
         }
         val impedance = if (hasImpedance && rawImpedance in 100..1500) rawImpedance.toDouble() else null
         if (!hasImpedance) {
-            if (lockedWeightKg == null) {
+            if (lockedWeightKg == null || steppedOffAtMs != null) {
                 lockedWeightKg = weightKg
                 lockedAtMs = nowMs
+                steppedOffAtMs = null
+                lastPayloadHex = null
             }
             return listOf(ScaleSessionEvent.MeasuringImpedance(weightKg))
         }
@@ -145,6 +156,7 @@ class MiScaleDriver : BroadcastScaleDriver {
     companion object {
         const val DRIVER_ID = "xiaomi.mi-scale"
         private const val IMPEDANCE_WAIT_MS = 10_000L
+        const val STEP_OFF_REWEIGH_TIMEOUT_MS = 60_000L
         val SERVICE_181D: UUID = ScaleDriverRegistry.uuid16(0x181D)
         val SERVICE_181B: UUID = ScaleDriverRegistry.uuid16(0x181B)
 

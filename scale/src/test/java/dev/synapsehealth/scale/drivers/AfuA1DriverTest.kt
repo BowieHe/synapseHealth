@@ -94,23 +94,54 @@ class AfuA1DriverTest {
     }
 
     @Test
-    fun `early step-off and 12s timeout emit weight-only reading cleanly`() {
+    fun `step-off waits for reweigh grace window and standing timeout still emits after 12s`() {
         val driver = AfuA1Driver()
         val notifyUuid = driver.notifyCharacteristicUuids.single()
         val locked = hex("AC 29 80 69 1A 9E 02 00 05 40 00 64 00 00 00 00 00 29 D5 0A")
         val stepOff = hex("AC 29 00 68 00 00 02 00 05 40 00 64 00 00 00 00 00 29 D5 00")
 
         driver.onNotification(notifyUuid, locked, nowMs = 1_000L)
-        val stepOffEvent = driver.onNotification(notifyUuid, stepOff, nowMs = 3_000L).single() as ScaleSessionEvent.Completed
-        assertEquals(72.35, stepOffEvent.reading.weightKg, 0.01)
-        assertNull(stepOffEvent.reading.impedanceOhm)
+        // Step-off no longer completes immediately; it emits a step-off live marker and keeps session open.
+        val stepOffEvent = driver.onNotification(notifyUuid, stepOff, nowMs = 3_000L).single() as ScaleSessionEvent.MeasuringWeight
+        assertEquals(0.0, stepOffEvent.liveWeightKg, 0.01)
+        assertTrue(driver.onTimeout(nowMs = 20_000L).isEmpty())
+        // Still no weight-only completion 12s after lock while stepped off.
+        assertTrue(driver.onTimeout(nowMs = 15_000L).isEmpty())
+        // Fallback weight-only completes once the 60s step-off grace window elapses.
+        val fallback = driver.onTimeout(nowMs = 63_500L).single() as ScaleSessionEvent.Completed
+        assertEquals(72.35, fallback.reading.weightKg, 0.01)
+        assertNull(fallback.reading.impedanceOhm)
 
-        // Second session: timeout after 12s without D6
+        // Standing on scale without stepping off: timeout after 12s without D6
         driver.reset()
         driver.onNotification(notifyUuid, locked, nowMs = 10_000L)
         assertTrue(driver.onTimeout(nowMs = 20_000L).isEmpty())
         val timeoutEvent = driver.onTimeout(nowMs = 22_500L).single() as ScaleSessionEvent.Completed
         assertEquals(72.35, timeoutEvent.reading.weightKg, 0.01)
         assertNull(timeoutEvent.reading.impedanceOhm)
+    }
+
+    @Test
+    fun `reweigh after step-off uses the new body-fat round weight and impedance`() {
+        val driver = AfuA1Driver()
+        val notifyUuid = driver.notifyCharacteristicUuids.single()
+        val lockedClothed = hex("AC 29 80 69 3B 3C 02 00 05 40 00 64 00 00 00 00 00 29 D5 0A") // 80.70 kg = 80700g (0x13B3C)
+        val stepOff = hex("AC 29 00 68 00 00 02 00 05 40 00 64 00 00 00 00 00 29 D5 00")
+        val lockedUnclothed = hex("AC 29 80 69 37 54 02 00 05 40 00 64 00 00 00 00 00 29 D5 0A") // 79.70 kg = 79700g (0x13754)
+        val d6 = hex("AC 29 02 00 02 28 01 EA 01 80 69 1A 9E 00 00 00 00 29 D6 18")
+
+        driver.onNotification(notifyUuid, lockedClothed, nowMs = 1_000L)
+        driver.onNotification(notifyUuid, stepOff, nowMs = 3_000L)
+
+        // Late D6 from the aborted first round while still off the scale is ignored.
+        assertTrue(driver.onNotification(notifyUuid, d6, nowMs = 4_000L).isEmpty())
+
+        val reweighLock = driver.onNotification(notifyUuid, lockedUnclothed, nowMs = 20_000L)
+            .single() as ScaleSessionEvent.MeasuringImpedance
+        assertEquals(79.7, reweighLock.lockedWeightKg, 0.01)
+
+        val done = driver.onNotification(notifyUuid, d6, nowMs = 25_000L).single() as ScaleSessionEvent.Completed
+        assertEquals(79.7, done.reading.weightKg, 0.01)
+        assertEquals(552.0, done.reading.impedanceOhm!!, 0.01)
     }
 }

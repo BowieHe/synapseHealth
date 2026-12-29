@@ -106,4 +106,25 @@ class AfuB1DriverTest {
         assertEquals(60.5, completed.reading.weightKg, 0.01)
         assertEquals(480.0, completed.reading.impedanceOhm!!, 0.01)
     }
+
+    @Test
+    fun `second lock after step-off replaces the earlier locked weight`() {
+        val driver = AfuB1Driver()
+        val notifyUuid = driver.serviceUuid
+        driver.buildInitCommands(profile, ageYears = 30, nowEpochSeconds = 1_770_000_000L, utcOffsetQuarterHours = 32)
+
+        // First clothed lock at 80.7 kg
+        driver.onNotification(notifyUuid, liveWeightFrame(80_700, locked = true), nowMs = 1_770_000_001_000L)
+
+        // Re-weigh: locks at 79.7 kg before body fat completes
+        val relock = driver.onNotification(notifyUuid, liveWeightFrame(79_700, locked = true), nowMs = 1_770_000_010_000L)
+        assertTrue(relock.any { it is ScaleSessionEvent.MeasuringImpedance && it.lockedWeightKg == 79.7 })
+
+        val fresh = storedRecordFrame(epochSec = 1_770_000_012L, weightGrams = 79_700, resistanceOhm = 495)
+        val done = driver.onNotification(notifyUuid, fresh, nowMs = 1_770_000_012_000L)
+            .filterIsInstance<ScaleSessionEvent.Completed>()
+            .single()
+        assertEquals(79.7, done.reading.weightKg, 0.01)
+        assertEquals(495.0, done.reading.impedanceOhm!!, 0.01)
+    }
 }

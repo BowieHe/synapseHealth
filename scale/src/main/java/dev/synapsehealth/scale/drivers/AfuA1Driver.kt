@@ -36,6 +36,7 @@ class AfuA1Driver : GattScaleDriver {
     private var lockedAtMs: Long? = null
     private var pendingPrimaryOhm: Double? = null
     private var pendingSecondaryOhm: Double? = null
+    private var steppedOffAtMs: Long? = null
     private var published = false
 
     override fun matches(packet: ScaleScanPacket): Boolean {
@@ -50,6 +51,7 @@ class AfuA1Driver : GattScaleDriver {
         lockedAtMs = null
         pendingPrimaryOhm = null
         pendingSecondaryOhm = null
+        steppedOffAtMs = null
         published = false
     }
 
@@ -92,8 +94,14 @@ class AfuA1Driver : GattScaleDriver {
     override fun onTimeout(nowMs: Long): List<ScaleSessionEvent> {
         if (published) return emptyList()
         val weight = lockedWeightKg ?: return emptyList()
-        val lockTime = lockedAtMs ?: return emptyList()
-        if (nowMs - lockTime < IMPEDANCE_WAIT_MS) return emptyList()
+        val steppedOffAt = steppedOffAtMs
+        if (steppedOffAt != null) {
+            // Allow a grace window to step back on and complete body-fat measurement first.
+            if (nowMs - steppedOffAt < STEP_OFF_REWEIGH_TIMEOUT_MS) return emptyList()
+        } else {
+            val lockTime = lockedAtMs ?: return emptyList()
+            if (nowMs - lockTime < IMPEDANCE_WAIT_MS) return emptyList()
+        }
         published = true
         return listOf(ScaleSessionEvent.Completed(ScaleReading(weightKg = weight)))
     }
@@ -102,9 +110,9 @@ class AfuA1Driver : GattScaleDriver {
         if (published) return emptyList()
 
         if (frame.weightKg <= STEP_OFF_KG) {
-            val weight = lockedWeightKg ?: return emptyList()
-            published = true
-            return listOf(ScaleSessionEvent.Completed(ScaleReading(weightKg = weight)))
+            if (lockedWeightKg == null) return emptyList()
+            if (steppedOffAtMs == null) steppedOffAtMs = nowMs
+            return listOf(ScaleSessionEvent.MeasuringWeight(0.0))
         }
 
         if (!frame.stable) {
@@ -112,12 +120,13 @@ class AfuA1Driver : GattScaleDriver {
         }
 
         val previous = lockedWeightKg
-        if (previous != null && abs(previous - frame.weightKg) < STABLE_REPEAT_TOLERANCE_KG) {
+        if (previous != null && steppedOffAtMs == null && abs(previous - frame.weightKg) < STABLE_REPEAT_TOLERANCE_KG) {
             return emptyList()
         }
 
         lockedWeightKg = frame.weightKg
         lockedAtMs = nowMs
+        steppedOffAtMs = null
         val primary = pendingPrimaryOhm
         if (primary != null) {
             published = true
@@ -135,7 +144,7 @@ class AfuA1Driver : GattScaleDriver {
     }
 
     private fun handleImpedance(frame: Frame.Impedance): List<ScaleSessionEvent> {
-        if (published) return emptyList()
+        if (published || steppedOffAtMs != null) return emptyList()
         val primary = frame.primaryOhm ?: return emptyList()
         pendingPrimaryOhm = primary
         pendingSecondaryOhm = frame.secondaryOhm
@@ -166,6 +175,7 @@ class AfuA1Driver : GattScaleDriver {
     companion object {
         const val DRIVER_ID = "afu.wl-tz-a1"
         const val IMPEDANCE_WAIT_MS = 12_000L
+        const val STEP_OFF_REWEIGH_TIMEOUT_MS = 60_000L
 
         private const val HEADER = 0xAC
         private const val OPCODE_WEIGHT = 0xD5

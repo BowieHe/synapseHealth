@@ -163,7 +163,7 @@ fun ScaleWeighInContent(
                 }
 
                 override fun onMeasuringWeight(liveWeightKg: Double) {
-                    uiState = WeighInUiState.MeasuringWeight(liveWeightKg)
+                    if (liveWeightKg > 0.0) uiState = WeighInUiState.MeasuringWeight(liveWeightKg)
                 }
 
                 override fun onMeasuringImpedance(lockedWeightKg: Double) {

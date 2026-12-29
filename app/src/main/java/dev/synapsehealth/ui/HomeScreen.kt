@@ -248,8 +248,22 @@ fun HomeScreen(
         scanNonce++
     }
 
+    fun ensurePendingCapture(weightKg: Double) {
+        val existing = pendingCapture
+        if (existing != null && existing.reading.weightKg == weightKg) return
+        val profile = scaleProfileStore.readProfile() ?: return
+        val remembered = scaleProfileStore.readRememberedDevice()
+        pendingCapture = PendingScaleCapture(
+            reading = ScaleReading(weightKg = weightKg),
+            profile = profile,
+            driverId = remembered?.driverId ?: "scale",
+            deviceName = remembered?.name ?: "Bluetooth Scale",
+        )
+    }
+
     fun dispatch(event: ScaleWeighingEvent) {
         val prev = weighingState
+        val isStepOffSignal = event is ScaleWeighingEvent.LiveWeight && event.weightKg <= 0.0
         val next = fsm.transition(prev, event, lastCommittedWeight())
         weighingState = next
         if (next is ScaleWeighingState.WeightLockedWaitImpedance && prev !is ScaleWeighingState.WeightLockedWaitImpedance) {
@@ -262,34 +276,25 @@ fun HomeScreen(
             ScaleWeighingState.Idle -> {
                 bleStatusText = "待机监听"
                 bleStatusActive = false
-                if (prev !is ScaleWeighingState.Idle) resumeAutoScan()
+                pendingCapture = null
+                // On step-off the active BLE session is still listening for a re-weigh;
+                // do not restart scanning (which would drop GATT and hit the 30s scan cooldown).
+                if (prev !is ScaleWeighingState.Idle && !isStepOffSignal) resumeAutoScan()
             }
             is ScaleWeighingState.WeighingLive -> {
                 bleStatusText = "实时称重"
                 bleStatusActive = true
+                pendingCapture = null
             }
             is ScaleWeighingState.WeightLockedWaitImpedance -> {
                 bleStatusText = "测算阻抗"
                 bleStatusActive = true
+                pendingCapture = null
             }
             is ScaleWeighingState.PendingCommit -> {
                 bleStatusText = "待机监听"
                 bleStatusActive = false
-                if (pendingCapture == null) {
-                    val profile = scaleProfileStore.readProfile()
-                    val remembered = scaleProfileStore.readRememberedDevice()
-                    if (profile != null) {
-                        pendingCapture = PendingScaleCapture(
-                            reading = ScaleReading(weightKg = next.weightKg),
-                            profile = profile,
-                            driverId = remembered?.driverId ?: "scale",
-                            deviceName = remembered?.name ?: "Bluetooth Scale",
-                        )
-                    }
-                }
-                if (prev is ScaleWeighingState.WeightLockedWaitImpedance) {
-                    scanner.stop()
-                }
+                ensurePendingCapture(next.weightKg)
             }
             is ScaleWeighingState.AnomalyConfirm -> {
                 bleStatusText = "异常挂起"
@@ -298,18 +303,7 @@ fun HomeScreen(
             is ScaleWeighingState.Syncing -> {
                 bleStatusText = "写入中"
                 bleStatusActive = true
-                if (pendingCapture == null) {
-                    val profile = scaleProfileStore.readProfile()
-                    val remembered = scaleProfileStore.readRememberedDevice()
-                    if (profile != null) {
-                        pendingCapture = PendingScaleCapture(
-                            reading = ScaleReading(weightKg = next.weightKg),
-                            profile = profile,
-                            driverId = remembered?.driverId ?: "scale",
-                            deviceName = remembered?.name ?: "Bluetooth Scale",
-                        )
-                    }
-                }
+                ensurePendingCapture(next.weightKg)
             }
             is ScaleWeighingState.Success -> {
                 bleStatusText = "待机监听"
@@ -494,14 +488,17 @@ fun HomeScreen(
         }
     }
 
+    // Keep thumbs-up (Success) visible after scale sync succeeds, while restarting BLE
+    // auto-listen in the background for the next weigh-in. Leaves Success only on a new
+    // weigh-in / new sync, or when HomeScreen is destroyed.
     val isSyncSuccess = weighingState is ScaleWeighingState.Success
     LaunchedEffect(isSyncSuccess) {
-        if (isSyncSuccess) {
-            delay(1800L)
-            if (weighingState is ScaleWeighingState.Success) {
-                weighingState = ScaleWeighingState.Idle
-                resumeAutoScan()
-            }
+        if (isSyncSuccess) resumeAutoScan()
+    }
+    LaunchedEffect(busy) {
+        if (busy && weighingState is ScaleWeighingState.Success) {
+            weighingState = ScaleWeighingState.Idle
+            resumeAutoScan()
         }
     }
 
@@ -517,15 +514,19 @@ fun HomeScreen(
         weighingState !is ScaleWeighingState.AnomalyConfirm &&
         weighingState !is ScaleWeighingState.WeighingLive
 
-    val mascotState = when (weighingState) {
-        is ScaleWeighingState.WeighingLive,
-        is ScaleWeighingState.WeightLockedWaitImpedance,
-        is ScaleWeighingState.PendingCommit -> VaultBoyState.LOOK_DOWN
-        is ScaleWeighingState.AnomalyConfirm,
-        is ScaleWeighingState.Error -> VaultBoyState.CONFUSED
-        is ScaleWeighingState.Syncing -> VaultBoyState.SYNC
-        is ScaleWeighingState.Success -> VaultBoyState.THUMBS_UP
-        else -> syncMascotState(busy || pullProgress > 0.02f, hasError, manualSyncCompleted)
+    val mascotState = when {
+        busy || pullProgress > 0.02f -> VaultBoyState.SYNC
+        hasError -> VaultBoyState.CONFUSED
+        else -> when (weighingState) {
+            is ScaleWeighingState.WeighingLive,
+            is ScaleWeighingState.WeightLockedWaitImpedance,
+            is ScaleWeighingState.PendingCommit -> VaultBoyState.LOOK_DOWN
+            is ScaleWeighingState.AnomalyConfirm,
+            is ScaleWeighingState.Error -> VaultBoyState.CONFUSED
+            is ScaleWeighingState.Syncing -> VaultBoyState.SYNC
+            is ScaleWeighingState.Success -> VaultBoyState.THUMBS_UP
+            else -> syncMascotState(busy = false, hasError = false, manualSyncCompleted = manualSyncCompleted)
+        }
     }
 
     var drawerOpen by remember { mutableStateOf(false) }

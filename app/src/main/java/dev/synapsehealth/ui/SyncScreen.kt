@@ -164,13 +164,8 @@ fun SyncScreen(privacyOnly: Boolean = false) {
     var permissionGranted by remember { mutableStateOf(false) }
     var available by remember { mutableStateOf(false) }
     var showPermissionPrompt by remember { mutableStateOf(false) }
+    // Kept until the next sync (beginSync resets it) or activity/App destruction.
     var manualSyncCompleted by remember { mutableStateOf(false) }
-    LaunchedEffect(manualSyncCompleted) {
-        if (manualSyncCompleted) {
-            kotlinx.coroutines.delay(1800L)
-            manualSyncCompleted = false
-        }
-    }
     var busy by remember { mutableStateOf(false) }
     var progressPhase by remember { mutableStateOf("") }
     var progressFraction by remember { mutableFloatStateOf(0f) }

@@ -79,22 +79,31 @@ class ScaleWeighingFsm(
         if (event is ScaleWeighingEvent.Reset) return ScaleWeighingState.Idle
         return when (event) {
             ScaleWeighingEvent.Reset -> ScaleWeighingState.Idle
-            is ScaleWeighingEvent.LiveWeight -> when (state) {
-                ScaleWeighingState.Idle,
-                is ScaleWeighingState.WeighingLive,
-                is ScaleWeighingState.WeightLockedWaitImpedance,
-                is ScaleWeighingState.Success,
-                is ScaleWeighingState.Error,
-                -> if (event.weightKg > 0.0) ScaleWeighingState.WeighingLive(event.weightKg) else state
-                is ScaleWeighingState.PendingCommit,
-                is ScaleWeighingState.AnomalyConfirm,
-                is ScaleWeighingState.Syncing,
-                -> state
+            is ScaleWeighingEvent.LiveWeight -> when {
+                // Step-off marker before impedance completes: drop the unfinished weight-only
+                // lock and return to listening so the next weigh-in can win.
+                event.weightKg <= 0.0 -> when (state) {
+                    is ScaleWeighingState.WeightLockedWaitImpedance,
+                    is ScaleWeighingState.WeighingLive,
+                    -> ScaleWeighingState.Idle
+                    else -> state
+                }
+                else -> when (state) {
+                    ScaleWeighingState.Idle,
+                    is ScaleWeighingState.WeighingLive,
+                    is ScaleWeighingState.WeightLockedWaitImpedance,
+                    is ScaleWeighingState.PendingCommit,
+                    is ScaleWeighingState.Success,
+                    is ScaleWeighingState.Error,
+                    -> ScaleWeighingState.WeighingLive(event.weightKg)
+                    is ScaleWeighingState.AnomalyConfirm,
+                    is ScaleWeighingState.Syncing,
+                    -> state
+                }
             }
 
             is ScaleWeighingEvent.WeightLocked -> when (state) {
                 is ScaleWeighingState.Syncing,
-                is ScaleWeighingState.PendingCommit,
                 is ScaleWeighingState.AnomalyConfirm,
                 -> state
                 else -> {
@@ -110,7 +119,6 @@ class ScaleWeighingFsm(
 
             is ScaleWeighingEvent.ImpedanceResult -> when (state) {
                 is ScaleWeighingState.Syncing,
-                is ScaleWeighingState.PendingCommit,
                 is ScaleWeighingState.AnomalyConfirm,
                 -> state
                 else -> {

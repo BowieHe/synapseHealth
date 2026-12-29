@@ -140,9 +140,10 @@ class AfuB1Driver : GattScaleDriver {
             profileSent = true
             writes.add(writeCmd(buildUserProfile(0x3F, 0xB6, nowMs / 1000L, ageYears, sexCode)))
         }
-        if (locked && lockedWeightGrams == null && weightGrams > 1_000) {
+        if (locked && weightGrams > 1_000 && lockedWeightGrams != weightGrams) {
             lockedWeightGrams = weightGrams
             lockedAtMs = nowMs
+            commitRequested = false
             writes.add(writeCmd(buildAck(WIRE_LIVE_WEIGHT, 0)))
             events.add(ScaleSessionEvent.MeasuringImpedance(weightGrams / 1000.0))
         } else if (!locked && weightGrams > 1_000) {

@@ -86,6 +86,69 @@ class ScaleWeighingFsmTest {
         val retried = fsm.transition(failed, ScaleWeighingEvent.RetrySync, 81.30)
         assertTrue(retried is ScaleWeighingState.Syncing)
     }
+
+    @Test
+    fun `step-off before impedance returns to idle and lets reweigh body-fat round win`() {
+        var state: ScaleWeighingState = fsm.transition(
+            ScaleWeighingState.Idle,
+            ScaleWeighingEvent.WeightLocked(80.7),
+            80.0,
+        )
+        assertTrue(state is ScaleWeighingState.WeightLockedWaitImpedance)
+
+        // User steps off before body fat measurement completes.
+        state = fsm.transition(state, ScaleWeighingEvent.LiveWeight(0.0), 80.0)
+        assertEquals(ScaleWeighingState.Idle, state)
+
+        // Second weigh-in starts impedance measurement at 79.7 kg and finishes with body fat.
+        state = fsm.transition(state, ScaleWeighingEvent.LiveWeight(79.5), 80.0)
+        assertTrue(state is ScaleWeighingState.WeighingLive)
+        state = fsm.transition(state, ScaleWeighingEvent.WeightLocked(79.7), 80.0)
+        state as ScaleWeighingState.WeightLockedWaitImpedance
+        assertEquals(79.7, state.weightKg, 0.001)
+
+        state = fsm.transition(state, ScaleWeighingEvent.ImpedanceResult(79.7, 21.5), 80.0)
+        state as ScaleWeighingState.PendingCommit
+        assertEquals(79.7, state.weightKg, 0.001)
+        assertEquals(21.5, state.bodyFatPercent!!, 0.001)
+    }
+
+    @Test
+    fun `pending commit is replaced by a new weigh-in round instead of committing old weight`() {
+        val pending: ScaleWeighingState = fsm.transition(
+            fsm.transition(ScaleWeighingState.Idle, ScaleWeighingEvent.WeightLocked(80.7), 80.0),
+            ScaleWeighingEvent.ImpedanceResult(80.7, 22.0),
+            80.0,
+        )
+        assertTrue(pending is ScaleWeighingState.PendingCommit)
+
+        // User steps back on during the undo countdown.
+        val live = fsm.transition(pending, ScaleWeighingEvent.LiveWeight(79.6), 80.0)
+        assertTrue(live is ScaleWeighingState.WeighingLive)
+
+        // A fresh lock directly from PendingCommit also restarts impedance wait with the new weight.
+        val relocked = fsm.transition(pending, ScaleWeighingEvent.WeightLocked(79.7), 80.0)
+        relocked as ScaleWeighingState.WeightLockedWaitImpedance
+        assertEquals(79.7, relocked.weightKg, 0.001)
+        assertEquals(4_500L, relocked.remainingMs)
+
+        // A new impedance result arriving during PendingCommit updates the pending weight.
+        val updatedPending = fsm.transition(pending, ScaleWeighingEvent.ImpedanceResult(79.7, 21.8), 80.0)
+        updatedPending as ScaleWeighingState.PendingCommit
+        assertEquals(79.7, updatedPending.weightKg, 0.001)
+        assertEquals(5_000L, updatedPending.remainingMs)
+    }
+
+    @Test
+    fun `success state stays in success until a new measurement or sync begins`() {
+        val syncing = ScaleWeighingState.Syncing(79.7, 21.8, -0.3)
+        val success = fsm.markSyncSucceeded(syncing)
+        val afterTicks = fsm.transition(success, ScaleWeighingEvent.Tick(100L), 79.7)
+        assertTrue(afterTicks is ScaleWeighingState.Success)
+
+        val nextRound = fsm.transition(success, ScaleWeighingEvent.LiveWeight(80.1), 79.7)
+        assertTrue(nextRound is ScaleWeighingState.WeighingLive)
+    }
 }
 
 class ScanRateLimiterTest {

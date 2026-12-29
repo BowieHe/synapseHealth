@@ -91,7 +91,7 @@ class MiScaleDriverTest {
     }
 
     @Test
-    fun `Mi Body Composition Scale 2 emits weight-only when user steps off or times out without impedance`() {
+    fun `Mi Body Composition Scale 2 defers step-off completion and times out after grace window`() {
         val driver = MiScaleDriver()
         val cfg = ScaleDriverConfig()
 
@@ -116,15 +116,18 @@ class MiScaleDriverTest {
         ).single() as ScaleSessionEvent.MeasuringImpedance
         assertEquals(68.4, waiting.lockedWeightKg, 0.01)
 
-        val stepOffDone = driver.onAdvertisement(
+        val stepOffMarker = driver.onAdvertisement(
             ScaleScanPacket("MIBFS", "11:22:33:44:55:66", serviceData = mapOf(svc181B to removedAfterLock)),
             cfg,
             nowMs = 3_000L,
-        ).single() as ScaleSessionEvent.Completed
-        assertEquals(68.4, stepOffDone.reading.weightKg, 0.01)
-        assertNull(stepOffDone.reading.impedanceOhm)
+        ).single() as ScaleSessionEvent.MeasuringWeight
+        assertEquals(0.0, stepOffMarker.liveWeightKg, 0.01)
+        assertTrue(driver.onTimeout(nowMs = 14_000L).isEmpty())
+        val stepOffFallback = driver.onTimeout(nowMs = 63_500L).single() as ScaleSessionEvent.Completed
+        assertEquals(68.4, stepOffFallback.reading.weightKg, 0.01)
+        assertNull(stepOffFallback.reading.impedanceOhm)
 
-        // Also test timeout fallback when removed packet isn't seen
+        // Timeout fallback when user stays on scale but impedance never stabilizes
         driver.reset()
         driver.onAdvertisement(
             ScaleScanPacket("MIBFS", "11:22:33:44:55:66", serviceData = mapOf(svc181B to weightLockedOnly)),
@@ -134,5 +137,55 @@ class MiScaleDriverTest {
         val timeoutDone = driver.onTimeout(nowMs = 21_000L).single() as ScaleSessionEvent.Completed
         assertEquals(68.4, timeoutDone.reading.weightKg, 0.01)
         assertNull(timeoutDone.reading.impedanceOhm)
+    }
+
+    @Test
+    fun `Mi Body Composition Scale 2 reweigh after step-off completes with the new weight`() {
+        val driver = MiScaleDriver()
+        val cfg = ScaleDriverConfig()
+
+        // 68.40 kg (0x3570 = 13680) clothed, 67.40 kg (0x34A8 = 13480) unclothed
+        val firstLock = byteArrayOf(
+            0x02, 0x20,
+            0xEA.toByte(), 0x07, 0x03, 0x08, 0x0A, 0x00, 0x00,
+            0x00, 0x00,
+            0x70, 0x35,
+        )
+        val removed = byteArrayOf(
+            0x02, 0xA0.toByte(),
+            0xEA.toByte(), 0x07, 0x03, 0x08, 0x0A, 0x00, 0x00,
+            0x00, 0x00,
+            0x70, 0x35,
+        )
+        val secondLock = byteArrayOf(
+            0x02, 0x20,
+            0xEA.toByte(), 0x07, 0x03, 0x08, 0x0B, 0x00, 0x00,
+            0x00, 0x00,
+            0xA8.toByte(), 0x34,
+        )
+        val secondImpedance = byteArrayOf(
+            0x02, 0x22,
+            0xEA.toByte(), 0x07, 0x03, 0x08, 0x0B, 0x00, 0x00,
+            0x00, 0x02,
+            0xA8.toByte(), 0x34,
+        )
+
+        driver.onAdvertisement(ScaleScanPacket("MIBFS", "11:22:33:44:55:66", serviceData = mapOf(svc181B to firstLock)), cfg, 1_000L)
+        driver.onAdvertisement(ScaleScanPacket("MIBFS", "11:22:33:44:55:66", serviceData = mapOf(svc181B to removed)), cfg, 3_000L)
+
+        val waitingSecond = driver.onAdvertisement(
+            ScaleScanPacket("MIBFS", "11:22:33:44:55:66", serviceData = mapOf(svc181B to secondLock)),
+            cfg,
+            nowMs = 25_000L,
+        ).single() as ScaleSessionEvent.MeasuringImpedance
+        assertEquals(67.4, waitingSecond.lockedWeightKg, 0.01)
+
+        val done = driver.onAdvertisement(
+            ScaleScanPacket("MIBFS", "11:22:33:44:55:66", serviceData = mapOf(svc181B to secondImpedance)),
+            cfg,
+            nowMs = 27_000L,
+        ).single() as ScaleSessionEvent.Completed
+        assertEquals(67.4, done.reading.weightKg, 0.01)
+        assertEquals(512.0, done.reading.impedanceOhm!!, 0.01)
     }
 }

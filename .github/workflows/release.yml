@@ -112,3 +112,15 @@ jobs:
           else
             gh release create "$TAG" dist/* --title "$TAG" --generate-notes
           fi
+
+      - name: Apply release notes document
+        if: github.event_name == 'release' || (github.event_name == 'push' && github.ref_type == 'tag')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+        run: |
+          notes_file="docs/release-notes-${VERSION_NAME}.md"
+          if [ -f "$notes_file" ]; then
+            gh release edit "$TAG" --title "Synapse Health ${VERSION_NAME}" --notes-file "$notes_file"
+          fi
